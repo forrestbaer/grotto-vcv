@@ -6,4 +6,5 @@ void init(Plugin *p) {
   pluginInstance = p;
 
   p->addModel(model_FALLS);
+  p->addModel(model_DRIPS);
 }

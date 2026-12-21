@@ -42,6 +42,12 @@
       "name": "BASIN",
       "description": "",
       "tags": []
+    },
+    {
+      "slug": "SMOKE",
+      "name": "SMOKE",
+      "description": "",
+      "tags": []
     }
   ]
 }

@@ -36,6 +36,12 @@
       "name": "LICHEN",
       "description": "",
       "tags": []
+    },
+    {
+      "slug": "BASIN",
+      "name": "BASIN",
+      "description": "",
+      "tags": []
     }
   ]
 }

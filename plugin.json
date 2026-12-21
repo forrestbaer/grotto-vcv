@@ -1,10 +1,10 @@
 {
   "slug": "Grotto",
-  "name": "Grotto VCV Collection",
+  "name": "Grotto",
   "version": "2.0.0",
   "license": "GPL-3.0-or-later",
-  "brand": "FRRST",
-  "author": "FRRST",
+  "brand": "Grotto",
+  "author": "Forrest Baer",
   "authorEmail": "support@vcvrack.com",
   "pluginUrl": "https://frrst.xyz/grotto",
   "authorUrl": "https://frrst.xyz/",
@@ -14,10 +14,10 @@
   "minRackVersion": "2.4.0",
   "modules": [
     {
-      "slug": "3PERC",
-      "name": "3PERC",
-      "description": "Triple-Percussion Voice",
-      "tags": [ "Drum", "Voice" ]
+      "slug": "FALLS",
+      "name": "FALLS",
+      "description": "",
+      "tags": []
     }
   ]
 }

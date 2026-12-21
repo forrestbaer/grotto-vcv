@@ -1,4 +1,6 @@
 .DS_Store
 build
+dist
+plugin.dylib
 design
 compile_commands.json

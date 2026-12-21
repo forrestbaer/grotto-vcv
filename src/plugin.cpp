@@ -1,9 +1,9 @@
 #include "plugin.hpp"
 
-Plugin* pluginInstance;
+Plugin *pluginInstance;
 
-void init(Plugin* p) {
-	pluginInstance = p;
+void init(Plugin *p) {
+  pluginInstance = p;
 
-	p->addModel(model_3PERC);
+  p->addModel(model_FALLS);
 }

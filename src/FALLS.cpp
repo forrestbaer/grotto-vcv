@@ -178,12 +178,11 @@ struct _FALLSWidget : ModuleWidget {
     addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 253.3), module, _FALLS::KNOB3_3));
     addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::KNOB3_4));
     addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::KNOB3_5));
+
     /* SWITCHES */
-    addParam(
-        createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));
+    addParam(createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));
     addParam(createParamCentered<CKSS>((Vec(346.9, 151.8)), module, _FALLS::SWITCH2));
-    addParam(
-        createParamCentered<CKSS>((Vec(346.9, 253)), module, _FALLS::SWITCH3));
+    addParam(createParamCentered<CKSS>((Vec(346.9, 253)), module, _FALLS::SWITCH3));
 
     /* INPUTS */
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 50.6), module, _FALLS::CV1_1));

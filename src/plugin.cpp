@@ -7,4 +7,5 @@ void init(Plugin *p) {
 
   p->addModel(model_FALLS);
   p->addModel(model_DRIPS);
+  p->addModel(model_SKITTER);
 }

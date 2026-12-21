@@ -43,7 +43,14 @@ struct _FALLS : Module {
     CV3_6,
     INPUTS_LEN
   };
-  enum Outputs { OUT1, OUT2, OUT3, OUT4, OUT5, OUT6, OUT7, OUTPUTS_LEN };
+  enum Outputs { OUT1,
+                 OUT2,
+                 OUT3,
+                 OUT4,
+                 OUT5,
+                 OUT6,
+                 OUT7,
+                 OUTPUTS_LEN };
   enum Lights {
     LED1_1,
     LED1_2,
@@ -151,139 +158,80 @@ struct _FALLSWidget : ModuleWidget {
 
     /* SCREWS */
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
-    addChild(
-        createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-    addChild(createWidget<ScrewBlack>(
-        Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-    addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH,
-                                          RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+    addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+    addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+    addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 95.1), module,
-                                                _FALLS::KNOB1_1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 100.8), module,
-                                               _FALLS::KNOB1_2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 50.8), module,
-                                               _FALLS::KNOB1_3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 50.8), module,
-                                               _FALLS::KNOB1_4));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 50.8), module,
-                                               _FALLS::KNOB1_5));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 196.4), module,
-                                                _FALLS::KNOB2_1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 202), module,
-                                               _FALLS::KNOB2_2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 152), module,
-                                               _FALLS::KNOB2_3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 152), module,
-                                               _FALLS::KNOB2_4));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 152), module,
-                                               _FALLS::KNOB2_5));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 297.2), module,
-                                                _FALLS::KNOB3_1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 303.2), module,
-                                               _FALLS::KNOB3_2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 253.3), module,
-                                               _FALLS::KNOB3_3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module,
-                                               _FALLS::KNOB3_4));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module,
-                                               _FALLS::KNOB3_5));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 95.1), module, _FALLS::KNOB1_1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 100.8), module, _FALLS::KNOB1_2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 50.8), module, _FALLS::KNOB1_3));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 50.8), module, _FALLS::KNOB1_4));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 50.8), module, _FALLS::KNOB1_5));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 196.4), module, _FALLS::KNOB2_1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 202), module, _FALLS::KNOB2_2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 152), module, _FALLS::KNOB2_3));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 152), module, _FALLS::KNOB2_4));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 152), module, _FALLS::KNOB2_5));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 297.2), module, _FALLS::KNOB3_1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 303.2), module, _FALLS::KNOB3_2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 253.3), module, _FALLS::KNOB3_3));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::KNOB3_4));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::KNOB3_5));
     /* SWITCHES */
     addParam(
         createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));
-    addParam(createParamCentered<CKSS>((Vec(346.9, 151.8)), module,
-                                       _FALLS::SWITCH2));
+    addParam(createParamCentered<CKSS>((Vec(346.9, 151.8)), module, _FALLS::SWITCH2));
     addParam(
         createParamCentered<CKSS>((Vec(346.9, 253)), module, _FALLS::SWITCH3));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 50.6), module,
-                                                   _FALLS::CV1_1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 50.6), module,
-                                                   _FALLS::CV1_2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 103.4), module,
-                                                   _FALLS::CV1_3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 88.9), module,
-                                                   _FALLS::CV1_4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 88.9), module,
-                                                   _FALLS::CV1_5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 88.9), module,
-                                                   _FALLS::CV1_6));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 151.8), module,
-                                                   _FALLS::CV2_1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 151.8), module,
-                                                   _FALLS::CV2_2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 204.7), module,
-                                                   _FALLS::CV2_3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 190.2), module,
-                                                   _FALLS::CV2_4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 190.2), module,
-                                                   _FALLS::CV2_5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 190.2), module,
-                                                   _FALLS::CV2_6));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 253), module,
-                                                   _FALLS::CV3_1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 253), module,
-                                                   _FALLS::CV3_2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 305.9), module,
-                                                   _FALLS::CV3_3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 291.4), module,
-                                                   _FALLS::CV3_4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 291.4), module,
-                                                   _FALLS::CV3_5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 291.4), module,
-                                                   _FALLS::CV3_6));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 50.6), module, _FALLS::CV1_1));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 50.6), module, _FALLS::CV1_2));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 103.4), module, _FALLS::CV1_3));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 88.9), module, _FALLS::CV1_4));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 88.9), module, _FALLS::CV1_5));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 88.9), module, _FALLS::CV1_6));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 151.8), module, _FALLS::CV2_1));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 151.8), module, _FALLS::CV2_2));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 204.7), module, _FALLS::CV2_3));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 190.2), module, _FALLS::CV2_4));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 190.2), module, _FALLS::CV2_5));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 190.2), module, _FALLS::CV2_6));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 253), module, _FALLS::CV3_1));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 253), module, _FALLS::CV3_2));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 305.9), module, _FALLS::CV3_3));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 291.4), module, _FALLS::CV3_4));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 291.4), module, _FALLS::CV3_5));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 291.4), module, _FALLS::CV3_6));
 
     /* OUTPUTS */
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 88.9), module,
-                                                     _FALLS::OUT1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 190.2), module,
-                                                     _FALLS::OUT2));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 291.4), module,
-                                                     _FALLS::OUT3));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(181, 338.1), module,
-                                                     _FALLS::OUT4));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(236.4, 338.1), module,
-                                                     _FALLS::OUT5));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(291.4, 338.1), module,
-                                                     _FALLS::OUT6));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 338.1), module,
-                                                     _FALLS::OUT7));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 88.9), module, _FALLS::OUT1));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 190.2), module, _FALLS::OUT2));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 291.4), module, _FALLS::OUT3));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(181, 338.1), module, _FALLS::OUT4));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(236.4, 338.1), module, _FALLS::OUT5));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(291.4, 338.1), module, _FALLS::OUT6));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 338.1), module, _FALLS::OUT7));
 
     /* LEDS */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(
-        Vec(109.3, 63.8), module, _FALLS::LED1_1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(181, 113.8), module, _FALLS::LED1_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(236.2, 113.8), module, _FALLS::LED1_3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(291.4, 113.8), module, _FALLS::LED1_4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(346.9, 113.8), module, _FALLS::LED1_5));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 63.8), module, _FALLS::LED1_1));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 113.8), module, _FALLS::LED1_2));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 113.8), module, _FALLS::LED1_3));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 113.8), module, _FALLS::LED1_4));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 113.8), module, _FALLS::LED1_5));
 
-    addChild(createLightCentered<MediumLight<WhiteLight>>(
-        Vec(109.3, 166.5), module, _FALLS::LED2_1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(181, 214.3), module, _FALLS::LED2_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(236.2, 214.3), module, _FALLS::LED2_3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(291.4, 214.3), module, _FALLS::LED2_4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(346.9, 214.3), module, _FALLS::LED2_5));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 166.5), module, _FALLS::LED2_1));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 214.3), module, _FALLS::LED2_2));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 214.3), module, _FALLS::LED2_3));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 214.3), module, _FALLS::LED2_4));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 214.3), module, _FALLS::LED2_5));
 
-    addChild(createLightCentered<MediumLight<WhiteLight>>(
-        Vec(109.3, 267.5), module, _FALLS::LED3_1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(181, 315.5), module, _FALLS::LED3_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(236.2, 315.5), module, _FALLS::LED3_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(291.4, 315.5), module, _FALLS::LED3_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(
-        Vec(346.9, 315.5), module, _FALLS::LED3_2));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 267.5), module, _FALLS::LED3_1));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 315.5), module, _FALLS::LED3_2));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 315.5), module, _FALLS::LED3_2));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 315.5), module, _FALLS::LED3_2));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 315.5), module, _FALLS::LED3_2));
   }
 };
 

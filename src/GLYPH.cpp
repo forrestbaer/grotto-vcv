@@ -1,7 +1,8 @@
 /*
  * Grotto - GLYPH
  * 3x 1->2 Switches (audio/CV) with B Output normalled
- * to next input for sections one and two.
+ * to next input for sections one and two. Input one
+ * normalled to 10V when nothing else patched.
  */
 #include "plugin.hpp"
 
@@ -110,7 +111,13 @@ struct _GLYPH : Module {
         triggerPulse[s].trigger(0.1f);
 
       for (int c = 0; c < channels; c++) {
-        float in = normalled ? outputs[outAIdx - 1].getPolyVoltage(c) : inputs[inIdx].getPolyVoltage(c);
+        float in;
+        if (normalled)
+          in = outputs[outAIdx - 1].getPolyVoltage(c);
+        else if (s == 0 && !inputs[inIdx].isConnected())
+          in = 10.f;
+        else
+          in = inputs[inIdx].getPolyVoltage(c);
         bool toB = state[s][c] != 0;
         outputs[outAIdx].setVoltage(toB ? 0.f : in, c);
         outputs[outBIdx].setVoltage(toB ? in : 0.f, c);

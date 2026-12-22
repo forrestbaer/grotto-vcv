@@ -64,14 +64,14 @@
     {
       "slug": "CAIRN",
       "name": "CAIRN",
-      "description": "",
-      "tags": []
+      "description": "8 stage shift-register with Clear",
+      "tags": ["Utility"]
     },
     {
       "slug": "GLYPH",
       "name": "GLYPH",
-      "description": "",
-      "tags": []
+      "description": "3 stage 1->2 Switch",
+      "tags": ["Switch", "Utility"]
     },
     {
       "slug": "RIPPLE",

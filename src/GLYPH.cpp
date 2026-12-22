@@ -37,6 +37,13 @@ struct _GLYPH : Module {
     LIGHTS_LEN
   };
 
+  static constexpr int NUM_SECTIONS = 3;
+
+  /* false selects A, true selects B. */
+  uint8_t state[NUM_SECTIONS][PORT_MAX_CHANNELS] = {};
+  dsp::SchmittTrigger trigger[NUM_SECTIONS][PORT_MAX_CHANNELS];
+  dsp::PulseGenerator triggerPulse[NUM_SECTIONS];
+
   _GLYPH() {
     config(0, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
@@ -59,24 +66,58 @@ struct _GLYPH : Module {
     configLight(LED_OUT1B, "1B Active");
     configLight(LED_TRIG2, "Trigger");
     configLight(LED_OUT2A, "2A Active");
-    configLight(LED_OUT2A, "2B Active");
+    configLight(LED_OUT2B, "2B Active");
     configLight(LED_TRIG3, "Trigger");
     configLight(LED_OUT3A, "3A Active");
     configLight(LED_OUT3B, "3B Active");
   }
 
-  // const int PARAM_INTERVAL = 64;
-  // void processParams() {}
-  //
-  // void process(const ProcessArgs &args) override {
-  //   // Process params every PARAM_INTERVAL samples
-  //   if (0 == ((args.frame + getId()) % PARAM_INTERVAL)) {
-  //     processParams();
-  //   }
-  //
-  //   //    // Read inputs
-  //   //    // Produce output
-  // }
+  void process(const ProcessArgs &args) override {
+    for (int s = 0; s < NUM_SECTIONS; s++) {
+      int inIdx = s * 2;
+      int trigIdx = inIdx + 1;
+      int outAIdx = s * 2;
+      int outBIdx = outAIdx + 1;
+
+      bool normalled = (s > 0) && !inputs[inIdx].isConnected();
+
+      int sourceChannels = 1;
+      if (normalled) {
+        sourceChannels = outputs[outAIdx - 1].getChannels();
+      } else if (inputs[inIdx].isConnected()) {
+        sourceChannels = inputs[inIdx].getChannels();
+      }
+      sourceChannels = clamp(sourceChannels, 1, PORT_MAX_CHANNELS);
+
+      int channels = std::max(sourceChannels, inputs[trigIdx].getChannels());
+      channels = clamp(channels, 1, PORT_MAX_CHANNELS);
+
+      bool triggered = false;
+      for (int c = 0; c < channels; c++) {
+        if (trigger[s][c].process(inputs[trigIdx].getVoltage(c), 0.1f, 1.f)) {
+          state[s][c] ^= 1;
+          triggered = true;
+        }
+      }
+      if (triggered)
+        triggerPulse[s].trigger(0.1f);
+
+      for (int c = 0; c < channels; c++) {
+        float in = normalled ? outputs[outAIdx - 1].getVoltage(c) : inputs[inIdx].getVoltage(c);
+        bool toB = state[s][c] != 0;
+        outputs[outAIdx].setVoltage(toB ? 0.f : in, c);
+        outputs[outBIdx].setVoltage(toB ? in : 0.f, c);
+      }
+      outputs[outAIdx].setChannels(channels);
+      outputs[outBIdx].setChannels(channels);
+
+      bool trigHigh = triggerPulse[s].process(args.sampleTime);
+      bool toB = state[s][0] != 0;
+      lights[s * 3 + 0].setBrightness(trigHigh ? 1.f : 0.f);
+      lights[s * 3 + 1].setBrightness(toB ? 0.f : 1.f);
+      lights[s * 3 + 2].setBrightness(toB ? 1.f : 0.f);
+    }
+  }
 };
 
 struct _GLYPHWidget : ModuleWidget {

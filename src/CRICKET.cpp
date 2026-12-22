@@ -74,10 +74,10 @@ struct _CRICKETWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan1PWhite>(Vec(34.7, 63.5), module, _CRICKET::KNOB1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(83.9, 135.2), module, _CRICKET::KNOB2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(34.7, 224), module, _CRICKET::KNOB3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(83.9, 290.1), module, _CRICKET::KNOB4));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(30.9, 63.5), module, _CRICKET::KNOB1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(84.9, 131.5), module, _CRICKET::KNOB2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(30.9, 224), module, _CRICKET::KNOB3));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(84.9, 292.3), module, _CRICKET::KNOB4));
 
     /* INPUTS */
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(30.9, 106.3), module, _CRICKET::CV1));

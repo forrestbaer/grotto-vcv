@@ -58,26 +58,26 @@
     {
       "slug": "CRICKET",
       "name": "CRICKET",
-      "description": "",
-      "tags": []
+      "description": "A simple low-pass gate",
+      "tags": ["Low-pass gate"]
     },
     {
       "slug": "CAIRN",
       "name": "CAIRN",
-      "description": "8 stage shift-register with Clear",
-      "tags": ["Utility"]
+      "description": "8 stage shift-register",
+      "tags": ["Utility", "Polyphonic"]
     },
     {
       "slug": "GLYPH",
       "name": "GLYPH",
       "description": "3 stage 1->2 Switch",
-      "tags": ["Switch", "Utility"]
+      "tags": ["Logic", "Switch", "Utility", "Polyphonic"]
     },
     {
       "slug": "RIPPLE",
       "name": "RIPPLE",
-      "description": "",
-      "tags": []
+      "description": "Clock synced quad LFO with phase offset",
+      "tags": ["Low-frequency oscillator", "Clock modulator" ]
     }
   ]
 }

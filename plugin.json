@@ -48,6 +48,12 @@
       "name": "SMOKE",
       "description": "",
       "tags": []
+    },
+    {
+      "slug": "SOLEMN",
+      "name": "SOLEMN",
+      "description": "",
+      "tags": []
     }
   ]
 }

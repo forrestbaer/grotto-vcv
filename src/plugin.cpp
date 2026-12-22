@@ -11,4 +11,5 @@ void init(Plugin *p) {
   p->addModel(model_LICHEN);
   p->addModel(model_SKITTER);
   p->addModel(model_SMOKE);
+  p->addModel(model_SOLEMN);
 }

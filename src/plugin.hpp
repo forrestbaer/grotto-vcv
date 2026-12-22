@@ -10,3 +10,4 @@ extern Model *model_FALLS;
 extern Model *model_LICHEN;
 extern Model *model_SKITTER;
 extern Model *model_SMOKE;
+extern Model *model_SOLEMN;

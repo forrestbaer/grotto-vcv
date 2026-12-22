@@ -43,6 +43,7 @@ struct _GLYPH : Module {
   uint8_t state[NUM_SECTIONS][PORT_MAX_CHANNELS] = {};
   dsp::SchmittTrigger trigger[NUM_SECTIONS][PORT_MAX_CHANNELS];
   dsp::PulseGenerator triggerPulse[NUM_SECTIONS];
+  int prevChannels[NUM_SECTIONS] = {};
 
   _GLYPH() {
     config(0, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -92,9 +93,15 @@ struct _GLYPH : Module {
       int channels = std::max(sourceChannels, inputs[trigIdx].getChannels());
       channels = clamp(channels, 1, PORT_MAX_CHANNELS);
 
+      for (int c = std::max(1, prevChannels[s]); c < channels; c++) {
+        state[s][c] = state[s][0];
+        trigger[s][c] = trigger[s][0];
+      }
+      prevChannels[s] = channels;
+
       bool triggered = false;
       for (int c = 0; c < channels; c++) {
-        if (trigger[s][c].process(inputs[trigIdx].getVoltage(c), 0.1f, 1.f)) {
+        if (trigger[s][c].process(inputs[trigIdx].getPolyVoltage(c), 0.1f, 1.f)) {
           state[s][c] ^= 1;
           triggered = true;
         }
@@ -103,7 +110,7 @@ struct _GLYPH : Module {
         triggerPulse[s].trigger(0.1f);
 
       for (int c = 0; c < channels; c++) {
-        float in = normalled ? outputs[outAIdx - 1].getVoltage(c) : inputs[inIdx].getVoltage(c);
+        float in = normalled ? outputs[outAIdx - 1].getPolyVoltage(c) : inputs[inIdx].getPolyVoltage(c);
         bool toB = state[s][c] != 0;
         outputs[outAIdx].setVoltage(toB ? 0.f : in, c);
         outputs[outBIdx].setVoltage(toB ? in : 0.f, c);

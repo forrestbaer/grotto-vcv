@@ -72,6 +72,12 @@
       "name": "GLYPH",
       "description": "",
       "tags": []
+    },
+    {
+      "slug": "RIPPLE",
+      "name": "RIPPLE",
+      "description": "",
+      "tags": []
     }
   ]
 }

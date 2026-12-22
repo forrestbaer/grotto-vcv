@@ -11,6 +11,7 @@ extern Model *model_DRIPS;
 extern Model *model_FALLS;
 extern Model *model_GLYPH;
 extern Model *model_LICHEN;
+extern Model *model_RIPPLE;
 extern Model *model_SKITTER;
 extern Model *model_SMOKE;
 extern Model *model_SOLEMN;

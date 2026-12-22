@@ -1,10 +1,14 @@
+/*
+ * Grotto - CAIRN
+ * 8 stage shift register
+ */
 #include "plugin.hpp"
 
 struct _CAIRN : Module {
   enum Inputs {
-    CV1,
-    CV2,
-    CV3,
+    CLOCK,
+    DATA,
+    CLEAR,
     INPUTS_LEN
   };
   enum Outputs {
@@ -30,44 +34,62 @@ struct _CAIRN : Module {
     LIGHTS_LEN
   };
 
+  uint8_t state[PORT_MAX_CHANNELS] = {};
+  dsp::SchmittTrigger clockTrigger[PORT_MAX_CHANNELS];
+
   _CAIRN() {
     config(0, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configInput(CV1, "");
-    configInput(CV2, "");
-    configInput(CV3, "");
+    configInput(CLOCK, "CLOCK");
+    configInput(DATA, "DATA");
+    configInput(CLEAR, "CLEAR");
 
-    configOutput(OUT1, "");
-    configOutput(OUT2, "");
-    configOutput(OUT3, "");
-    configOutput(OUT4, "");
-    configOutput(OUT5, "");
-    configOutput(OUT6, "");
-    configOutput(OUT7, "");
-    configOutput(OUT8, "");
+    configOutput(OUT1, "Data 1");
+    configOutput(OUT2, "Data 2");
+    configOutput(OUT3, "Data 3");
+    configOutput(OUT4, "Data 4");
+    configOutput(OUT5, "Data 5");
+    configOutput(OUT6, "Data 6");
+    configOutput(OUT7, "Data 7");
+    configOutput(OUT8, "Data 8");
 
-    configLight(LED1, "");
-    configLight(LED2, "");
-    configLight(LED3, "");
-    configLight(LED4, "");
-    configLight(LED5, "");
-    configLight(LED6, "");
-    configLight(LED7, "");
-    configLight(LED8, "");
+    configLight(LED1, "Data 1");
+    configLight(LED2, "Data 2");
+    configLight(LED3, "Data 3");
+    configLight(LED4, "Data 4");
+    configLight(LED5, "Data 5");
+    configLight(LED6, "Data 6");
+    configLight(LED7, "Data 7");
+    configLight(LED8, "Data 8");
   }
 
-  // const int PARAM_INTERVAL = 64;
-  // void processParams() {}
-  //
-  // void process(const ProcessArgs &args) override {
-  //   // Process params every PARAM_INTERVAL samples
-  //   if (0 == ((args.frame + getId()) % PARAM_INTERVAL)) {
-  //     processParams();
-  //   }
-  //
-  //   //    // Read inputs
-  //   //    // Produce output
-  // }
+  void process(const ProcessArgs &args) override {
+    int channels = 1;
+    channels = std::max(channels, inputs[CLOCK].getChannels());
+    channels = std::max(channels, inputs[DATA].getChannels());
+    channels = std::max(channels, inputs[CLEAR].getChannels());
+    channels = std::min(channels, PORT_MAX_CHANNELS);
+
+    for (int c = 0; c < channels; c++) {
+      if (inputs[CLEAR].getVoltage(c) > 1.f) {
+        state[c] = 0;
+      } else if (clockTrigger[c].process(inputs[CLOCK].getVoltage(c), 1.f, 0.1f)) {
+        uint8_t dataBit = inputs[DATA].getVoltage(c) > 1.f ? 1 : 0;
+        state[c] = (uint8_t)(((state[c] << 1) | dataBit) & 0xFF);
+      }
+    }
+
+    for (int i = 0; i < OUTPUTS_LEN; i++) {
+      outputs[i].setChannels(channels);
+      for (int c = 0; c < channels; c++) {
+        outputs[i].setVoltage(((state[c] >> i) & 1) ? 10.f : 0.f, c);
+      }
+    }
+
+    for (int i = 0; i < LIGHTS_LEN; i++) {
+      lights[i].setBrightness(((state[0] >> i) & 1) ? 1.f : 0.f);
+    }
+  }
 };
 
 struct _CAIRNWidget : ModuleWidget {
@@ -80,9 +102,9 @@ struct _CAIRNWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::CV1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 81.7), module, _CAIRN::CV2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::CV3));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::CLOCK));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 81.7), module, _CAIRN::DATA));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::CLEAR));
 
     /* OUTPUTS */
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 170.3), module, _CAIRN::OUT1));

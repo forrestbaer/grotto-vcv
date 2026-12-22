@@ -5,8 +5,11 @@ using namespace rack;
 extern Plugin *pluginInstance;
 
 extern Model *model_BASIN;
+extern Model *model_CAIRN;
+extern Model *model_CRICKET;
 extern Model *model_DRIPS;
 extern Model *model_FALLS;
+extern Model *model_GLYPH;
 extern Model *model_LICHEN;
 extern Model *model_SKITTER;
 extern Model *model_SMOKE;

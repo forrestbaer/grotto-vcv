@@ -54,6 +54,24 @@
       "name": "SOLEMN",
       "description": "",
       "tags": []
+    },
+    {
+      "slug": "CRICKET",
+      "name": "CRICKET",
+      "description": "",
+      "tags": []
+    },
+    {
+      "slug": "CAIRN",
+      "name": "CAIRN",
+      "description": "",
+      "tags": []
+    },
+    {
+      "slug": "GLYPH",
+      "name": "GLYPH",
+      "description": "",
+      "tags": []
     }
   ]
 }

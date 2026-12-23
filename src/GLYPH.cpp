@@ -161,14 +161,14 @@ struct _GLYPHWidget : ModuleWidget {
 
     /* LEDS */
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(15.3, 79.7), module, _GLYPH::LED_TRIG1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 79.7), module, _GLYPH::LED_OUT1A));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 134.8), module, _GLYPH::LED_OUT1B));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 73), module, _GLYPH::LED_OUT1A));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 85), module, _GLYPH::LED_OUT1B));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(15.3, 190), module, _GLYPH::LED_TRIG2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 190), module, _GLYPH::LED_OUT2A));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 245.2), module, _GLYPH::LED_OUT2B));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 183), module, _GLYPH::LED_OUT2A));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 195), module, _GLYPH::LED_OUT2B));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(15.3, 300.4), module, _GLYPH::LED_TRIG3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 300.4), module, _GLYPH::LED_OUT3A));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 355.5), module, _GLYPH::LED_OUT3B));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 295), module, _GLYPH::LED_OUT3A));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 308), module, _GLYPH::LED_OUT3B));
   }
 };
 

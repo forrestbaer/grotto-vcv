@@ -46,9 +46,9 @@ struct _LICHEN : Module {
   _LICHEN() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    // KNOBW used in middle row outputs, 1 to PI
+    // KNOBW shapes outputs 5, 6, 7, 1 to PI
     configParam(KNOBW, 1.f, 3.1415927f, 1.f, "Omega");
-    // KNOBZ used in comparison outputs, -5/5V
+    // KNOBZ shapes outputs 8, 9, 10, -5/5V
     configParam(KNOBZ, -5.f, 5.f, 0.f, "Zeta");
     // KNOBY is macro knob, -5/5V
     configParam(KNOBY, -5.f, 5.f, 0.f, "Macro");
@@ -58,25 +58,25 @@ struct _LICHEN : Module {
     // Added to Macro Knob -5/5V
     configInput(CVY, "Macro CV");
 
-    // X * Y
+    // Folded ring modulation: fold(3 * X * Y)
     configOutput(OUT1, "");
-    // pow(X,Y)
+    // Phase-modulated sine: fold(10 * sin(X + Y))
     configOutput(OUT2, "");
-    // X + Y
+    // Folded quadratic: fold(0.5 * X * Y^2)
     configOutput(OUT3, "");
-    // X - Y
+    // Quantized product: fold(floor(X * Y))
     configOutput(OUT4, "");
-    // pow(X,W) / Y
+    // Omega-rate sine: fold(10 * sin(2 * W * X + Y))
     configOutput(OUT5, "");
-    // (W + X) / Y
+    // Omega-gain fold: fold(X * Y * W^2)
     configOutput(OUT6, "");
-    // pow(X * Y, 1/W)
+    // Omega power shaper: fold(10 * sign(XY) * (|XY| / 5)^W)
     configOutput(OUT7, "");
-    // X * Y zero crossing trigger (5 ms)
+    // X * Y crossing Z trigger (5 ms)
     configOutput(OUT8, "");
-    // X > Z * Y
+    // Z phase-modulated sine: fold(10 * sin(2 * X * Y + 2 * Z))
     configOutput(OUT9, "");
-    // X < Z * Y
+    // Z threshold square: X * Y > Z ? 5V : -5V
     configOutput(OUT10, "");
 
     configLight(LED1, "");
@@ -92,37 +92,20 @@ struct _LICHEN : Module {
     configLight(LED11, "");
   }
 
-  /* The outputs are real-valued voltages, so a negative base is only valid
-   * for an integer exponent. Return 0V rather than a NaN for out-of-domain
-   * operations. */
-  static float safePow(float base, float exponent) {
-    if (base < 0.f && std::fabs(exponent - std::round(exponent)) > 1e-6f)
-      return 0.f;
-    float result = std::pow(base, exponent);
-    return std::isfinite(result) ? result : 0.f;
-  }
-
-  static float safeDiv(float numerator, float denominator) {
-    if (std::fabs(denominator) < 1e-6f)
-      return 0.f;
-    float result = numerator / denominator;
-    return std::isfinite(result) ? result : 0.f;
-  }
-
+  // Soft-saturate continuous outputs toward the ±10V range.
   static float saturateOutput(float voltage) {
     if (!std::isfinite(voltage))
       return 0.f;
-    return 5.f * std::tanh(voltage / 5.f);
+    return 10.f * std::tanh(voltage / 10.f);
   }
 
-  int productSign[PORT_MAX_CHANNELS] = {};
-  int zeroCrossSamples[PORT_MAX_CHANNELS] = {};
+  int triggerSign[PORT_MAX_CHANNELS] = {};
+  int triggerSamples[PORT_MAX_CHANNELS] = {};
 
   void process(const ProcessArgs &args) override {
     float w = params[KNOBW].getValue();
     float z = params[KNOBZ].getValue();
     float macro = params[KNOBY].getValue();
-    float invW = 1.f / w;
     int pulseLength = std::max(1, (int)std::ceil(args.sampleRate * 0.005f));
 
     int channels = std::max(inputs[CVX].getChannels(), inputs[CVY].getChannels());
@@ -134,32 +117,32 @@ struct _LICHEN : Module {
     for (int c = 0; c < channels; c++) {
       float x = inputs[CVX].getNormalPolyVoltage(1.f, c);
       float y = macro + inputs[CVY].getNormalPolyVoltage(0.f, c);
-      float threshold = z * y;
       float product = x * y;
       float out[OUTPUTS_LEN];
 
-      out[OUT1] = saturateOutput(product);
-      out[OUT2] = saturateOutput(safeDiv(y, x));
-      out[OUT3] = saturateOutput(x + y);
-      out[OUT4] = saturateOutput(x - y);
-      out[OUT5] = saturateOutput(safeDiv(safePow(x, w), y));
-      out[OUT6] = saturateOutput(safeDiv(w + x, y));
-      out[OUT7] = saturateOutput(safePow(x * y, invW));
+      out[OUT1] = saturateOutput(3.f * product);
+      out[OUT2] = saturateOutput(10.f * std::sin(x + y));
+      out[OUT3] = saturateOutput(0.5f * x * y * y);
+      out[OUT4] = saturateOutput(std::floor(product));
+      out[OUT5] = saturateOutput(10.f * std::sin(2.f * w * x + y));
+      out[OUT6] = saturateOutput(product * w * w);
+      out[OUT7] = saturateOutput(10.f * std::copysign(std::pow(std::fabs(product) / 5.f, w), product));
 
-      // Trigger a 5 ms pulse whenever X * Y changes sign in either direction.
-      int sign = product > 0.f ? 1 : (product < 0.f ? -1 : 0);
+      // Trigger a 5 ms pulse whenever X * Y crosses Z in either direction.
+      float crossing = product - z;
+      int sign = crossing > 0.f ? 1 : (crossing < 0.f ? -1 : 0);
       if (sign != 0) {
-        if (productSign[c] != 0 && sign != productSign[c])
-          zeroCrossSamples[c] = pulseLength;
-        productSign[c] = sign;
+        if (triggerSign[c] != 0 && sign != triggerSign[c])
+          triggerSamples[c] = pulseLength;
+        triggerSign[c] = sign;
       }
-      bool pulseHigh = zeroCrossSamples[c] > 0;
+      bool pulseHigh = triggerSamples[c] > 0;
       if (pulseHigh)
-        zeroCrossSamples[c]--;
+        triggerSamples[c]--;
       out[OUT8] = pulseHigh ? 5.f : 0.f;
 
-      out[OUT9] = x > threshold ? 5.f : 0.f;
-      out[OUT10] = x < threshold ? 5.f : 0.f;
+      out[OUT9] = saturateOutput(10.f * std::sin(2.f * product + 2.f * z));
+      out[OUT10] = product > z ? 5.f : -5.f;
 
       for (int i = 0; i < OUTPUTS_LEN; i++) {
         outputs[i].setVoltage(out[i], c);
@@ -170,7 +153,7 @@ struct _LICHEN : Module {
 
     for (int i = 0; i < OUTPUTS_LEN; i++) {
       outputs[i].setChannels(channels);
-      lights[i].setSmoothBrightness(clamp(maxOutput[i] / 5.f, 0.f, 1.f), args.sampleTime);
+      lights[i].setSmoothBrightness(clamp(maxOutput[i] / 10.f, 0.f, 1.f), args.sampleTime);
     }
     lights[LED11].setSmoothBrightness(clamp(maxMacro / 5.f, 0.f, 1.f), args.sampleTime);
   }

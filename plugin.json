@@ -35,7 +35,7 @@
       "slug": "LICHEN",
       "name": "LICHEN",
       "description": "Macro knob, two voltages to many.",
-      "tags": ["Utility"]
+      "tags": ["Polyphonic", "Utility"]
     },
     {
       "slug": "BASIN",
@@ -59,7 +59,7 @@
       "slug": "CRICKET",
       "name": "CRICKET",
       "description": "A simple low-pass gate",
-      "tags": ["Low-pass gate"]
+      "tags": ["Low-pass gate", "Polyphonic"]
     },
     {
       "slug": "CAIRN",
@@ -77,7 +77,7 @@
       "slug": "RIPPLE",
       "name": "RIPPLE",
       "description": "Clock synced quad LFO with phase offset",
-      "tags": ["Low-frequency oscillator", "Clock modulator" ]
+      "tags": ["Low-frequency oscillator", "Clock modulator", "Polyphonic" ]
     }
   ]
 }

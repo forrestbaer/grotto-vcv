@@ -21,6 +21,9 @@ struct _SMOKE : Module {
     CV6,
     CV7,
     CV8,
+    CV9,
+    CV10,
+    CV11,
     INPUTS_LEN
   };
   enum Outputs {
@@ -73,6 +76,9 @@ struct _SMOKE : Module {
     configInput(CV6, "");
     configInput(CV7, "");
     configInput(CV8, "");
+    configInput(CV9, "");
+    configInput(CV10, "");
+    configInput(CV11, "");
 
     configOutput(OUT1, "");
     configOutput(OUT2, "");
@@ -144,6 +150,10 @@ struct _SMOKEWidget : ModuleWidget {
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 211.7), module, _SMOKE::CV6));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 277.8), module, _SMOKE::CV7));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 344), module, _SMOKE::CV8));
+
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(21, 45.9), module, _SMOKE::CV9));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(53.2, 45.9), module, _SMOKE::CV10));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(85.3, 45.9), module, _SMOKE::CV11));
 
     /* OUTPUTS */
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(21.2, 203.2), module, _SMOKE::OUT1));

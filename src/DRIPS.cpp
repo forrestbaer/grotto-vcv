@@ -1,3 +1,6 @@
+/*
+ * Grotto DRIPS
+ */
 #include "plugin.hpp"
 
 struct _DRIPS : Module {
@@ -11,6 +14,7 @@ struct _DRIPS : Module {
     CV2,
     CV3,
     CV4,
+    CV5,
     INPUTS_LEN
   };
   enum Outputs {
@@ -50,6 +54,7 @@ struct _DRIPS : Module {
     configInput(CV2, "");
     configInput(CV3, "");
     configInput(CV4, "");
+    configInput(CV5, "");
 
     configOutput(OUT1, "");
     configOutput(OUT2, "");
@@ -108,6 +113,7 @@ struct _DRIPSWidget : ModuleWidget {
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(129.8, 91.1), module, _DRIPS::CV2));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(23.6, 343.7), module, _DRIPS::CV3));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(124.9, 343.7), module, _DRIPS::CV4));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(75, 45), module, _DRIPS::CV5));
 
     /* OUTPUTS */
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(20.3, 157), module, _DRIPS::OUT1));

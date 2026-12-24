@@ -1,31 +1,33 @@
 /*
- * Grotto DRIPS
+ * Grotto DRIPS, probable clock divider
  */
 #include "plugin.hpp"
 
 struct _DRIPS : Module {
   enum Params {
-    KNOB1,
-    KNOB2,
+    KNOB_BERNOULLI, // % chance of skipping clock tick output
+    KNOB_RATE,      // clock rate, 0 to 2,093.005hz
     PARAMS_LEN
   };
   enum Inputs {
-    CV1,
-    CV2,
-    CV3,
-    CV4,
-    CV5,
+    CV_EXTCLK,    // external clock input
+    CV_RESET,     // reset all dividers
+    CV_BERNOULLI, // -5V == 100% LEFT, 0% RIGHT, +5V == 100 RIGHT, 0% LEFT
     INPUTS_LEN
   };
   enum Outputs {
-    OUT1,
-    OUT2,
-    OUT3,
-    OUT4,
-    OUT5,
-    OUT6,
-    OUT7,
-    OUT8,
+    OUT_LEFT,  // left side clock * bernoulli
+    OUT_RIGHT, // right side clock * bernoulli
+    /* left group, TL to BR */
+    OUT1, // clock upbeat/3
+    OUT2, // clock upbeat/2
+    OUT3, // clock upbeat/7
+    OUT4, // clock upbeat/11
+    /* right group, TL to BR */
+    OUT5, // clock downbeat/2
+    OUT6, // clock downbeat/3
+    OUT7, // clock downbeat/11
+    OUT8, // clock downbeat/7
     OUTPUTS_LEN
   };
   enum Lights {
@@ -47,19 +49,23 @@ struct _DRIPS : Module {
   _DRIPS() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configParam(KNOB1, 0.f, 1.f, 0.f, "");
-    configParam(KNOB2, 0.f, 1.f, 0.f, "");
+    configParam(KNOB_BERNOULLI, 0.f, 1.f, 0.f, "");
+    configParam(KNOB_RATE, 0.f, 1.f, 0.f, "");
 
-    configInput(CV1, "");
-    configInput(CV2, "");
-    configInput(CV3, "");
-    configInput(CV4, "");
-    configInput(CV5, "");
+    configInput(CV_BERNOULLI, "");
+    configInput(CV_EXTCLK, "");
+    configInput(CV_RESET, "");
 
+    configOutput(OUT_LEFT, "");
+    configOutput(OUT_RIGHT, "");
+
+    /* left */
     configOutput(OUT1, "");
     configOutput(OUT2, "");
     configOutput(OUT3, "");
     configOutput(OUT4, "");
+
+    /* right */
     configOutput(OUT5, "");
     configOutput(OUT6, "");
     configOutput(OUT7, "");
@@ -105,17 +111,17 @@ struct _DRIPSWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan1PWhite>(Vec(75, 95.4), module, _DRIPS::KNOB1));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(75, 294.4), module, _DRIPS::KNOB2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(75, 95.4), module, _DRIPS::KNOB_BERNOULLI));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(75, 294.4), module, _DRIPS::KNOB_RATE));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(20.3, 91.1), module, _DRIPS::CV1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(129.8, 91.1), module, _DRIPS::CV2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(23.6, 343.7), module, _DRIPS::CV3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(124.9, 343.7), module, _DRIPS::CV4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(75, 45), module, _DRIPS::CV5));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(75, 49), module, _DRIPS::CV_BERNOULLI));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(23.6, 343.7), module, _DRIPS::CV_EXTCLK));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(124.9, 343.7), module, _DRIPS::CV_RESET));
 
     /* OUTPUTS */
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(20.3, 91.1), module, _DRIPS::OUT_LEFT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(129.8, 91.1), module, _DRIPS::OUT_RIGHT));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(20.3, 157), module, _DRIPS::OUT1));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(54.8, 142.3), module, _DRIPS::OUT2));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(20.3, 216.9), module, _DRIPS::OUT3));

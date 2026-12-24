@@ -41,7 +41,7 @@
       "slug": "BASIN",
       "name": "BASIN",
       "description": "Quad triangle VCO/LFO.",
-      "tags": ["Oscillator", "Low-frequency oscillator", "Ring modulator", "Waveshaper", "Mixer", "Polyphonic"]
+      "tags": ["Oscillator", "Low-frequency oscillator", "Ring modulator", "Waveshaper", "Mixer"]
     },
     {
       "slug": "SMOKE",

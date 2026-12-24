@@ -1,3 +1,6 @@
+/*
+ *
+ */
 #include "plugin.hpp"
 
 struct _SMOKE : Module {

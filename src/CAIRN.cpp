@@ -8,7 +8,6 @@ struct _CAIRN : Module {
   enum Inputs {
     CLOCK,
     DATA,
-    CLEAR,
     INPUTS_LEN
   };
   enum Outputs {
@@ -20,6 +19,7 @@ struct _CAIRN : Module {
     OUT6,
     OUT7,
     OUT8,
+    STEPPED,
     OUTPUTS_LEN
   };
   enum Lights {
@@ -36,13 +36,14 @@ struct _CAIRN : Module {
 
   uint8_t state[PORT_MAX_CHANNELS] = {};
   dsp::SchmittTrigger clockTrigger[PORT_MAX_CHANNELS];
+  // Precomputed bipolar 8-bit DAC values: bit i has an exponential weight of 2^i.
+  float steppedTable[256] = {};
 
   _CAIRN() {
     config(0, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
     configInput(CLOCK, "CLOCK");
     configInput(DATA, "DATA");
-    configInput(CLEAR, "CLEAR");
 
     configOutput(OUT1, "Data 1");
     configOutput(OUT2, "Data 2");
@@ -52,6 +53,7 @@ struct _CAIRN : Module {
     configOutput(OUT6, "Data 6");
     configOutput(OUT7, "Data 7");
     configOutput(OUT8, "Data 8");
+    configOutput(STEPPED, "Stepped");
 
     configLight(LED1, "Data 1");
     configLight(LED2, "Data 2");
@@ -61,29 +63,35 @@ struct _CAIRN : Module {
     configLight(LED6, "Data 6");
     configLight(LED7, "Data 7");
     configLight(LED8, "Data 8");
+
+    for (int s = 0; s < 256; s++) {
+      steppedTable[s] = -5.f + 10.f * (float)s / 255.f;
+    }
   }
 
   void process(const ProcessArgs &args) override {
     int channels = 1;
     channels = std::max(channels, inputs[CLOCK].getChannels());
     channels = std::max(channels, inputs[DATA].getChannels());
-    channels = std::max(channels, inputs[CLEAR].getChannels());
     channels = std::min(channels, PORT_MAX_CHANNELS);
 
     for (int c = 0; c < channels; c++) {
-      if (inputs[CLEAR].getVoltage(c) > 1.f) {
-        state[c] = 0;
-      } else if (clockTrigger[c].process(inputs[CLOCK].getVoltage(c), 1.f, 0.1f)) {
+      if (clockTrigger[c].process(inputs[CLOCK].getVoltage(c), 1.f, 0.1f)) {
         uint8_t dataBit = inputs[DATA].getVoltage(c) > 1.f ? 1 : 0;
         state[c] = (uint8_t)(((state[c] << 1) | dataBit) & 0xFF);
       }
     }
 
-    for (int i = 0; i < OUTPUTS_LEN; i++) {
+    for (int i = 0; i < STEPPED; i++) {
       outputs[i].setChannels(channels);
       for (int c = 0; c < channels; c++) {
         outputs[i].setVoltage(((state[c] >> i) & 1) ? 10.f : 0.f, c);
       }
+    }
+
+    outputs[STEPPED].setChannels(channels);
+    for (int c = 0; c < channels; c++) {
+      outputs[STEPPED].setVoltage(steppedTable[state[c]], c);
     }
 
     for (int i = 0; i < LIGHTS_LEN; i++) {
@@ -104,7 +112,6 @@ struct _CAIRNWidget : ModuleWidget {
     /* INPUTS */
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::CLOCK));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 81.7), module, _CAIRN::DATA));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::CLEAR));
 
     /* OUTPUTS */
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 170.3), module, _CAIRN::OUT1));
@@ -115,6 +122,7 @@ struct _CAIRNWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 288.8), module, _CAIRN::OUT6));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 312.5), module, _CAIRN::OUT7));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 336.2), module, _CAIRN::OUT8));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::STEPPED));
 
     /* LEDS */
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 185.2), module, _CAIRN::LED1));

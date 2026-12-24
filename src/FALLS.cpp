@@ -53,6 +53,7 @@ inline uint32_t fallsSeed(int voice) {
 
 struct FallsVoice {
   dsp::SchmittTrigger trigger;
+  dsp::SchmittTrigger buttonTrigger;
   dsp::BiquadFilter filter;
   uint32_t rng = 0x9E3779B9u;
 
@@ -205,6 +206,9 @@ struct _FALLS : Module {
     SWITCH1,
     SWITCH2,
     SWITCH3,
+    TRIG_PARAM1,
+    TRIG_PARAM2,
+    TRIG_PARAM3,
     PARAMS_LEN
   };
   enum Inputs {
@@ -273,6 +277,10 @@ struct _FALLS : Module {
     configParam(KNOB3_3, 0.f, 1.f, 0.f, "Voice 3 Mod 1");
     configParam(KNOB3_4, 0.f, 1.f, 0.f, "Voice 3 Mod 2");
     configParam(KNOB3_5, 0.f, 1.f, 0.f, "Voice 3 Mod 3");
+
+    configButton(TRIG_PARAM1, "Trigger Voice 1");
+    configButton(TRIG_PARAM2, "Trigger Voice 2");
+    configButton(TRIG_PARAM3, "Trigger Voice 3");
 
     configSwitch(SWITCH1, 0.0, 1.0, 1.0, "Voice 1 Character", {"WIRE", "METAL"});
     configSwitch(SWITCH2, 0.0, 1.0, 1.0, "Voice 2 Character", {"WIRE", "METAL"});
@@ -359,8 +367,12 @@ struct _FALLS : Module {
 
       const float triggerVoltage = inputs[CV1_1 + inputBase].getVoltage();
       const bool metal = params[SWITCH1 + v].getValue() > 0.5f;
-      if (voice.trigger.process(triggerVoltage, 0.1f, 1.f)) {
-        const float velocity = clamp(triggerVoltage * 0.1f, 0.15f, 1.f);
+      const bool inputTriggered = voice.trigger.process(triggerVoltage, 0.1f, 1.f);
+      const bool buttonTriggered = voice.buttonTrigger.process(params[TRIG_PARAM1 + v].getValue(), 0.1f, 0.5f);
+      if (inputTriggered || buttonTriggered) {
+        /* An input strike keeps its voltage-controlled velocity; pressing a
+         * front-panel trigger button is always a full-velocity hit. */
+        const float velocity = inputTriggered ? clamp(triggerVoltage * 0.1f, 0.15f, 1.f) : 1.f;
         triggerFallsVoice(voice, velocity, metal);
       }
 
@@ -473,6 +485,10 @@ struct _FALLSWidget : ModuleWidget {
     addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::KNOB3_4));
     addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::KNOB3_5));
 
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(Vec(100, 70), module, _FALLS::TRIG_PARAM1, _FALLS::LED1_1));
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(Vec(100, 170), module, _FALLS::TRIG_PARAM2, _FALLS::LED2_1));
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(Vec(100, 270), module, _FALLS::TRIG_PARAM3, _FALLS::LED3_1));
+
     /* SWITCHES */
     addParam(createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));
     addParam(createParamCentered<CKSS>((Vec(346.9, 151.8)), module, _FALLS::SWITCH2));
@@ -508,19 +524,19 @@ struct _FALLSWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 338.1), module, _FALLS::OUT7));
 
     /* LEDS */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 63.8), module, _FALLS::LED1_1));
+    // addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 63.8), module, _FALLS::LED1_1));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 113.8), module, _FALLS::LED1_2));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 113.8), module, _FALLS::LED1_3));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 113.8), module, _FALLS::LED1_4));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 113.8), module, _FALLS::LED1_5));
 
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 166.5), module, _FALLS::LED2_1));
+    // addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 166.5), module, _FALLS::LED2_1));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 214.3), module, _FALLS::LED2_2));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 214.3), module, _FALLS::LED2_3));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 214.3), module, _FALLS::LED2_4));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 214.3), module, _FALLS::LED2_5));
 
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 267.5), module, _FALLS::LED3_1));
+    // addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(109.3, 267.5), module, _FALLS::LED3_1));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 315.5), module, _FALLS::LED3_2));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 315.5), module, _FALLS::LED3_3));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 315.5), module, _FALLS::LED3_4));

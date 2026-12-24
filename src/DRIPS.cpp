@@ -1,18 +1,26 @@
 /*
- * Grotto DRIPS, probable clock divider
+ * Grotto DRIPS - probable clock divider.
  */
 #include "plugin.hpp"
 
+static const float DRIPS_RATE_MIN = 2093.005f / 4096.f; // 12 octaves below max
+
+/* Order matches OUT1..OUT8 (upbeat group, then downbeat group). */
+static const unsigned int DRIPS_DIVISORS[8] = {3, 2, 7, 11, 2, 3, 11, 7};
+static const unsigned int DRIPS_BEATS[8] = {2, 1, 6, 10, 0, 0, 0, 0};
+/* Prime ratios selectable with KNOB_RATE while an external clock is patched. */
+static const unsigned int DRIPS_PRIMES[5] = {2, 3, 5, 7, 11};
+
 struct _DRIPS : Module {
   enum Params {
-    KNOB_BERNOULLI, // % chance of skipping clock tick output
+    KNOB_BERNOULLI, // left/right bias, summed with CV_BERNOULLI
     KNOB_RATE,      // clock rate, 0 to 2,093.005hz
     PARAMS_LEN
   };
   enum Inputs {
     CV_EXTCLK,    // external clock input
     CV_RESET,     // reset all dividers
-    CV_BERNOULLI, // -5V == 100% LEFT, 0% RIGHT, +5V == 100 RIGHT, 0% LEFT
+    CV_BERNOULLI, // controls left/right bias together with KNOB_BERNOULLI
     INPUTS_LEN
   };
   enum Outputs {
@@ -46,57 +54,232 @@ struct _DRIPS : Module {
     LIGHTS_LEN
   };
 
+  dsp::SchmittTrigger extClockTrigger;
+  dsp::SchmittTrigger resetTrigger;
+  dsp::PulseGenerator leftPulse;
+  dsp::PulseGenerator rightPulse;
+  dsp::PulseGenerator dividerPulse[8];
+  dsp::PulseGenerator clockPulse;
+
+  /* Current master clock period, in seconds. */
+  float clockPeriod = 1.f / (DRIPS_RATE_MIN * 64.f);
+  /* Internal clock phase, in cycles. */
+  double clockPhase = 0.0;
+  /* Time since the previous external clock edge. */
+  float extClockTime = 0.f;
+  /* Measured period of the external clock, in seconds. */
+  float extPeriod = 1.f / (DRIPS_RATE_MIN * 64.f);
+  /* Prime ratio selected by KNOB_RATE in external-clock mode. */
+  int extRateStep = 0;
+  /* External edges counted for clock division. */
+  unsigned int extEdgeCount = 0;
+  /* Pending sub-ticks and time until the next one for clock multiplication. */
+  int extSubTicksRemaining = 0;
+  float extSubTickTime = 0.f;
+  bool extClockHadEdge = false;
+  bool extClockWasConnected = false;
+  /* Number of master ticks since the last reset. */
+  unsigned int dividerCount = 0;
+
   _DRIPS() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configParam(KNOB_BERNOULLI, 0.f, 1.f, 0.f, "");
-    configParam(KNOB_RATE, 0.f, 1.f, 0.f, "");
+    configParam(KNOB_BERNOULLI, -5.f, 5.f, 0.f, "Bernoulli bias", " V");
+    configParam(KNOB_RATE, 0.f, 1.f, 0.5f, "Clock rate", " Hz", 4096.f, DRIPS_RATE_MIN);
 
-    configInput(CV_BERNOULLI, "");
-    configInput(CV_EXTCLK, "");
-    configInput(CV_RESET, "");
+    configInput(CV_BERNOULLI, "Bernoulli bias CV");
+    configInput(CV_EXTCLK, "External clock");
+    configInput(CV_RESET, "Reset dividers");
 
-    configOutput(OUT_LEFT, "");
-    configOutput(OUT_RIGHT, "");
+    configOutput(OUT_LEFT, "Clock (left)");
+    configOutput(OUT_RIGHT, "Clock (right)");
 
     /* left */
-    configOutput(OUT1, "");
-    configOutput(OUT2, "");
-    configOutput(OUT3, "");
-    configOutput(OUT4, "");
+    configOutput(OUT1, "Clock upbeat /3");
+    configOutput(OUT2, "Clock upbeat /2");
+    configOutput(OUT3, "Clock upbeat /7");
+    configOutput(OUT4, "Clock upbeat /11");
 
     /* right */
-    configOutput(OUT5, "");
-    configOutput(OUT6, "");
-    configOutput(OUT7, "");
-    configOutput(OUT8, "");
+    configOutput(OUT5, "Clock downbeat /2");
+    configOutput(OUT6, "Clock downbeat /3");
+    configOutput(OUT7, "Clock downbeat /11");
+    configOutput(OUT8, "Clock downbeat /7");
 
-    configLight(LED1, "");
-    configLight(LED2, "");
-    configLight(LED3, "");
-    configLight(LED4, "");
-    configLight(LED5, "");
-    configLight(LED6, "");
-    configLight(LED7, "");
-    configLight(LED8, "");
-    configLight(LED9, "");
-    configLight(LED10, "");
-    configLight(LED11, "");
-    configLight(LED12, "");
+    configLight(LED1, "Upbeat /3");
+    configLight(LED2, "Upbeat /2");
+    configLight(LED3, "Upbeat /7");
+    configLight(LED4, "Upbeat /11");
+    configLight(LED5, "Downbeat /2");
+    configLight(LED6, "Downbeat /3");
+    configLight(LED7, "Downbeat /11");
+    configLight(LED8, "Downbeat /7");
+    configLight(LED9, "Clock (left)");
+    configLight(LED10, "Clock (right)");
+    configLight(LED11, "Clock activity");
+    configLight(LED12, "Reset");
   }
 
-  // const int PARAM_INTERVAL = 64;
-  // void processParams() {}
-  //
-  // void process(const ProcessArgs &args) override {
-  //   // Process params every PARAM_INTERVAL samples
-  //   if (0 == ((args.frame + getId()) % PARAM_INTERVAL)) {
-  //     processParams();
-  //   }
-  //
-  //   //    // Read inputs
-  //   //    // Produce output
-  // }
+  void onReset() override {
+    extClockTrigger.reset();
+    resetTrigger.reset();
+    leftPulse.reset();
+    rightPulse.reset();
+    for (int i = 0; i < 8; i++)
+      dividerPulse[i].reset();
+    clockPulse.reset();
+    clockPeriod = 1.f / (DRIPS_RATE_MIN * 64.f);
+    clockPhase = 0.0;
+    extClockTime = 0.f;
+    extPeriod = 1.f / (DRIPS_RATE_MIN * 64.f);
+    extRateStep = 0;
+    extEdgeCount = 0;
+    extSubTicksRemaining = 0;
+    extSubTickTime = 0.f;
+    extClockHadEdge = false;
+    extClockWasConnected = false;
+    dividerCount = 0;
+  }
+
+  void process(const ProcessArgs &args) override {
+    for (int i = 0; i < OUTPUTS_LEN; i++)
+      outputs[i].setChannels(1);
+
+    resetTrigger.process(inputs[CV_RESET].getVoltage(), 0.1f, 1.f);
+    bool resetHigh = resetTrigger.isHigh();
+
+    /* Advance the master clock. An external clock, when patched, replaces
+     * the internal oscillator. */
+    bool tick = false;
+    bool extClockConnected = inputs[CV_EXTCLK].isConnected();
+    if (extClockConnected) {
+      if (!extClockWasConnected) {
+        /* Don't measure the time the cable spent unpatched. */
+        extClockHadEdge = false;
+        extClockTime = 0.f;
+        extRateStep = 0;
+        extEdgeCount = 0;
+        extSubTicksRemaining = 0;
+        extSubTickTime = 0.f;
+      }
+
+      /* In external-clock mode, RATE selects one of the prime ratios. */
+      float rate = clamp(params[KNOB_RATE].getValue(), 0.f, 1.f);
+      int step = (int)std::round((rate - 0.5f) * 10.f);
+      step = clamp(step, -5, 5);
+      if (step != extRateStep) {
+        extRateStep = step;
+        extEdgeCount = 0;
+        extSubTicksRemaining = 0;
+        extSubTickTime = 0.f;
+      }
+      float ratio = 1.f;
+      if (step > 0)
+        ratio = (float)DRIPS_PRIMES[step - 1];
+      else if (step < 0)
+        ratio = 1.f / (float)DRIPS_PRIMES[-step - 1];
+      clockPeriod = std::max(extPeriod / ratio, args.sampleTime);
+
+      bool rising = extClockTrigger.process(inputs[CV_EXTCLK].getVoltage(), 0.1f, 1.f);
+      extClockTime += args.sampleTime;
+      if (rising) {
+        bool firstEdge = !extClockHadEdge;
+        if (!firstEdge && extClockTime >= args.sampleTime && extClockTime < 10.f) {
+          extPeriod = extClockTime;
+          clockPeriod = std::max(extPeriod / ratio, args.sampleTime);
+        }
+        extClockTime = 0.f;
+        extClockHadEdge = true;
+
+        if (step > 0) {
+          /* The input edge is the first tick of the multiplied clock. */
+          int multiplier = (int)DRIPS_PRIMES[step - 1];
+          tick = true;
+          extSubTicksRemaining = firstEdge ? 0 : multiplier - 1;
+          extSubTickTime = clockPeriod;
+        } else if (step == 0) {
+          tick = true;
+        } else {
+          unsigned int divisor = DRIPS_PRIMES[-step - 1];
+          if (extEdgeCount % divisor == 0)
+            tick = true;
+          extEdgeCount++;
+        }
+      } else if (extSubTicksRemaining > 0) {
+        extSubTickTime -= args.sampleTime;
+        if (extSubTickTime <= 0.f) {
+          tick = true;
+          extSubTicksRemaining--;
+          extSubTickTime += clockPeriod;
+        }
+      }
+    } else {
+      if (extClockWasConnected) {
+        extClockTrigger.reset();
+        extClockHadEdge = false;
+        extClockTime = 0.f;
+      }
+      float rate = clamp(params[KNOB_RATE].getValue(), 0.f, 1.f);
+      float frequency = DRIPS_RATE_MIN * std::exp2(rate * 12.f);
+      clockPeriod = 1.f / frequency;
+      clockPhase += frequency * args.sampleTime;
+      if (clockPhase >= 1.0) {
+        clockPhase -= std::floor(clockPhase);
+        tick = true;
+      }
+    }
+    extClockWasConnected = extClockConnected;
+
+    if (resetHigh) {
+      /* Reset holds every divider at its first beat and silences the module. */
+      dividerCount = 0;
+      leftPulse.reset();
+      rightPulse.reset();
+      for (int i = 0; i < 8; i++)
+        dividerPulse[i].reset();
+      clockPulse.reset();
+      extEdgeCount = 0;
+      extSubTicksRemaining = 0;
+      extSubTickTime = 0.f;
+      tick = false;
+    } else if (tick) {
+      float period = clockPeriod;
+      unsigned int beat = dividerCount;
+      for (int i = 0; i < 8; i++) {
+        if (beat % DRIPS_DIVISORS[i] == DRIPS_BEATS[i])
+          dividerPulse[i].trigger(0.5f * DRIPS_DIVISORS[i] * period);
+      }
+
+      /* Each side independently skips or passes the tick. */
+      float bias = params[KNOB_BERNOULLI].getValue() + inputs[CV_BERNOULLI].getNormalVoltage(0.f);
+      float leftChance = clamp(0.5f - bias * 0.1f, 0.f, 1.f);
+      float rightChance = clamp(0.5f + bias * 0.1f, 0.f, 1.f);
+      float gateLength = 0.5f * period;
+      if (random::uniform() < leftChance)
+        leftPulse.trigger(gateLength);
+      if (random::uniform() < rightChance)
+        rightPulse.trigger(gateLength);
+      clockPulse.trigger(std::max(0.02f, 0.5f * period));
+      dividerCount++;
+    }
+
+    bool leftHigh = leftPulse.process(args.sampleTime);
+    bool rightHigh = rightPulse.process(args.sampleTime);
+    outputs[OUT_LEFT].setVoltage(leftHigh ? 10.f : 0.f);
+    outputs[OUT_RIGHT].setVoltage(rightHigh ? 10.f : 0.f);
+    lights[LED9].setSmoothBrightness(leftHigh ? 1.f : 0.f, args.sampleTime);
+    lights[LED10].setSmoothBrightness(rightHigh ? 1.f : 0.f, args.sampleTime);
+
+    for (int i = 0; i < 8; i++) {
+      bool high = dividerPulse[i].process(args.sampleTime);
+      outputs[OUT1 + i].setVoltage(high ? 10.f : 0.f);
+      lights[LED1 + i].setSmoothBrightness(high ? 1.f : 0.f, args.sampleTime);
+    }
+
+    bool clockHigh = clockPulse.process(args.sampleTime);
+    lights[LED11].setSmoothBrightness(clockHigh ? 1.f : 0.f, args.sampleTime);
+    lights[LED12].setSmoothBrightness(resetHigh ? 1.f : 0.f, args.sampleTime);
+  }
 };
 
 struct _DRIPSWidget : ModuleWidget {

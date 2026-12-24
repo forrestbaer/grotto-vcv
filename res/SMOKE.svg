@@ -23,7 +23,7 @@
   <path d="M53.248 217.358v92.649" style="fill:none;stroke:#fff;stroke-width:1.5px;stroke-linejoin:round;stroke-miterlimit:.145349"/>
   <path d="m87.497 220.733-2.25-3.375-2.25 3.375" style="fill:none;stroke:#fff;stroke-width:1.5px;stroke-miterlimit:10"/>
   <path d="M85.247 217.358v92.649m37.313 33.96 26.385-33.52m-26.385-98.746 26.385-33.52m-26.385 99.653 26.385-33.52m-26.385-98.746 26.385-33.52M122.56 79.435l26.385-33.52" style="fill:none;stroke:#fff;stroke-width:1.5px;stroke-linejoin:round;stroke-miterlimit:.145349"/>
-  <rect width="10" height="78" x="15.995" y="71.026" rx="2" style="opacity:1;fill:#715a38;fill-opacity:1;stroke-width:2.987;stroke-dashoffset:3.91932"/>
-  <rect width="10" height="78" x="48.121" y="71.026" rx="2" style="opacity:1;fill:#715a38;fill-opacity:1;stroke-width:2.987;stroke-dashoffset:3.91932"/>
-  <rect width="10" height="78" x="80.247" y="71.026" rx="2" style="opacity:1;fill:#715a38;fill-opacity:1;stroke-width:2.987;stroke-dashoffset:3.91932"/>
+  <rect width="10" height="78" x="15.995" y="81.026" rx="2" style="opacity:1;fill:#715a38;fill-opacity:1;stroke-width:2.987;stroke-dashoffset:3.91932"/>
+  <rect width="10" height="78" x="48.121" y="81.026" rx="2" style="opacity:1;fill:#715a38;fill-opacity:1;stroke-width:2.987;stroke-dashoffset:3.91932"/>
+  <rect width="10" height="78" x="80.247" y="81.026" rx="2" style="opacity:1;fill:#715a38;fill-opacity:1;stroke-width:2.987;stroke-dashoffset:3.91932"/>
 </svg>

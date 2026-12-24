@@ -1,5 +1,5 @@
 /*
- *
+ * Grotto SMOKE -
  */
 #include "plugin.hpp"
 
@@ -140,9 +140,9 @@ struct _SMOKEWidget : ModuleWidget {
     addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 178.2), module, _SMOKE::KNOB3));
     addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 244.3), module, _SMOKE::KNOB4));
     addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 310.4), module, _SMOKE::KNOB5));
-    addParam(createLightParam<VCVLightSlider<WhiteLight>>(Vec(11, 71.8), module, _SMOKE::SLIDER1, _SMOKE::SLIDER1LIGHT));
-    addParam(createLightParam<VCVLightSlider<WhiteLight>>(Vec(43.2, 71.8), module, _SMOKE::SLIDER2, _SMOKE::SLIDER2LIGHT));
-    addParam(createLightParam<VCVLightSlider<WhiteLight>>(Vec(75.3, 71.8), module, _SMOKE::SLIDER3, _SMOKE::SLIDER3LIGHT));
+    addParam(createLightParam<VCVLightSlider<WhiteLight>>(Vec(11, 81.8), module, _SMOKE::SLIDER1, _SMOKE::SLIDER1LIGHT));
+    addParam(createLightParam<VCVLightSlider<WhiteLight>>(Vec(43.2, 81.8), module, _SMOKE::SLIDER2, _SMOKE::SLIDER2LIGHT));
+    addParam(createLightParam<VCVLightSlider<WhiteLight>>(Vec(75.3, 81.8), module, _SMOKE::SLIDER3, _SMOKE::SLIDER3LIGHT));
 
     /* INPUTS */
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(21.2, 344), module, _SMOKE::CV1));
@@ -154,9 +154,9 @@ struct _SMOKEWidget : ModuleWidget {
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 277.8), module, _SMOKE::CV7));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 344), module, _SMOKE::CV8));
 
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(21, 45.9), module, _SMOKE::CV9));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(53.2, 45.9), module, _SMOKE::CV10));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(85.3, 45.9), module, _SMOKE::CV11));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(21, 55.9), module, _SMOKE::CV9));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(53.2, 55.9), module, _SMOKE::CV10));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(85.3, 55.9), module, _SMOKE::CV11));
 
     /* OUTPUTS */
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(21.2, 203.2), module, _SMOKE::OUT1));

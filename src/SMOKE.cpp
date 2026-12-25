@@ -16,8 +16,16 @@ constexpr int MAX_DELAY_SAMPLES = (int)(MAX_SAMPLE_RATE * MAX_DELAY_SECONDS) + 4
 constexpr float MIN_TAP_SECONDS = 0.005f;
 constexpr float MAX_TAP_SECONDS = 1.f;
 constexpr float TAP_TIME_OCTAVES = 7.643856f;
-constexpr float TILT_OCTAVES = 1.5f;
-constexpr float MAX_FEEDBACK = 1.01f;
+constexpr float MIN_LOWPASS_HZ = 80.f;
+constexpr float MAX_LOWPASS_HZ = 12000.f;
+constexpr float LOWPASS_OCTAVES = 8.228819f;
+constexpr float MIN_HIGHPASS_HZ = 20.f;
+constexpr float MAX_HIGHPASS_HZ = 8000.f;
+constexpr float HIGHPASS_OCTAVES = 9.228819f;
+constexpr float MIN_RESONANCE = 0.1f;
+constexpr float MAX_RESONANCE = 1.6f;
+constexpr float TILT_OCTAVES = 2.25f;
+constexpr float MAX_FEEDBACK = 1.5f;
 constexpr float CONTROL_SMOOTH_SECONDS = 0.005f;
 constexpr float TIME_SMOOTH_SECONDS = 0.020f;
 constexpr float TAP_GAIN[TAP_COUNT] = {0.5f, 0.3f, 0.2f};
@@ -143,14 +151,14 @@ struct _SMOKE : Module {
         tapTimeSmoothers[lane][tap].setLambda(1.f / TIME_SMOOTH_SECONDS);
     }
 
-    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff");
-    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff");
-    configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance");
-    configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt");
-    configParam(TIME_SCALE, -1.f, 1.f, 0.f, "Tap time scale");
-    configParam(FEEDBACK_A, 0.f, 1.f, 0.f, "A feedback");
-    configParam(FEEDBACK_B, 0.f, 1.f, 0.f, "B feedback");
-    configParam(FEEDBACK_C, 0.f, 1.f, 0.f, "C feedback");
+    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff", " Hz", std::pow(2.f, LOWPASS_OCTAVES), MIN_LOWPASS_HZ);
+    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff", " Hz", std::pow(2.f, HIGHPASS_OCTAVES), MIN_HIGHPASS_HZ);
+    configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance", " Q", 0.f, MAX_RESONANCE - MIN_RESONANCE, MIN_RESONANCE);
+    configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt", " oct", 0.f, TILT_OCTAVES);
+    configParam(TIME_SCALE, -1.f, 1.f, 0.f, "Tap time scale", "x", 2.f, 1.f);
+    configParam(FEEDBACK_A, 0.f, 1.f, 0.f, "A feedback", "", 0.f, MAX_FEEDBACK);
+    configParam(FEEDBACK_B, 0.f, 1.f, 0.f, "B feedback", "", 0.f, MAX_FEEDBACK);
+    configParam(FEEDBACK_C, 0.f, 1.f, 0.f, "C feedback", "", 0.f, MAX_FEEDBACK);
 
     const char *laneNames[LANE_COUNT] = {"A", "B", "C"};
     for (int lane = 0; lane < LANE_COUNT; lane++) {
@@ -204,9 +212,14 @@ struct _SMOKE : Module {
     snapSmoothers = true;
   }
 
+  void onRandomize(const RandomizeEvent &e) override {
+    for (int param = TAP_A_1; param <= TAP_C_3; param++)
+      params[param].setValue(random::uniform());
+  }
+
   void process(const ProcessArgs &args) override {
     const float sampleRate = args.sampleRate;
-    const float maxCutoff = 0.45f * sampleRate;
+    const float maxCutoff = std::min(MAX_LOWPASS_HZ, 0.45f * sampleRate);
 
     if (snapSmoothers) {
       lpCutoffSmoother.out = params[LP_CUTOFF].getValue();
@@ -234,9 +247,9 @@ struct _SMOKE : Module {
     const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * 0.2f, -1.f, 1.f);
     const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * 0.2f, -1.f, 1.f);
 
-    const float lpBase = 30.f * dsp::exp2_taylor5(lpPosition * 9.4f);
-    const float hpBase = 20.f * dsp::exp2_taylor5(hpPosition * 8.f);
-    const float resonance = 0.5f + 2.5f * resonancePosition;
+    const float lpBase = MIN_LOWPASS_HZ * dsp::exp2_taylor5(lpPosition * LOWPASS_OCTAVES);
+    const float hpBase = MIN_HIGHPASS_HZ * dsp::exp2_taylor5(hpPosition * HIGHPASS_OCTAVES);
+    const float resonance = MIN_RESONANCE + (MAX_RESONANCE - MIN_RESONANCE) * resonancePosition;
     const float timeScale = dsp::exp2_taylor5(timePosition);
 
     for (int lane = 0; lane < LANE_COUNT; lane++) {
@@ -260,8 +273,8 @@ struct _SMOKE : Module {
         const float sample = readTap(state.buffer, writeIndex, delaySamples);
         const float octaveShift = tilt * TILT_OCTAVES * (float)(tap - 1);
         const float filterShift = dsp::exp2_taylor5(octaveShift);
-        const float lowpassCutoff = clamp(lpBase * filterShift, 20.f, maxCutoff);
-        const float highpassCutoff = clamp(hpBase * filterShift, 20.f, lowpassCutoff);
+        const float lowpassCutoff = clamp(lpBase * filterShift, MIN_LOWPASS_HZ, maxCutoff);
+        const float highpassCutoff = clamp(hpBase * filterShift, MIN_HIGHPASS_HZ, std::min(MAX_HIGHPASS_HZ, lowpassCutoff));
 
         TapFilter &filter = state.filters[tap];
         filter.highpass.setParameters(dsp::BiquadFilter::HIGHPASS, highpassCutoff / sampleRate, resonance, 1.f);

@@ -6,34 +6,25 @@
  * ENV outputs are unipolar 0..10 V envelopes, scaled by AMP. TRAVERSE_INV
  * is the negated traverse voltage.
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
 namespace {
 
-constexpr float SKITTER_MIN_TIME = 0.001f;            // seconds, at position 0
-constexpr float SKITTER_TIME_OCTAVES = 12.965784f;    // 1 ms .. 8 s
-constexpr float SKITTER_TRAVERSE_MIN_RATE = 0.02f;    // Hz, at position 0
-constexpr float SKITTER_TRAVERSE_OCTAVES = 9.643856f; // 0.02 .. 16 Hz
-constexpr float SKITTER_TRIGGER_SECONDS = 0.001f;      // trigger pulse width
-
-/** Small, fast, non-allocating PRNG. */
-inline uint32_t skitterNextRandom(uint32_t &state) {
-  state ^= state << 13;
-  state ^= state >> 17;
-  state ^= state << 5;
-  return state;
-}
-
-inline float skitterRandomUnit(uint32_t &state) {
-  return (skitterNextRandom(state) >> 8) * (1.f / 16777216.f);
-}
+constexpr float SKITTER_MIN_TIME = 0.001f;
+constexpr float SKITTER_MAX_TIME = 8.f;
+constexpr float SKITTER_TRAVERSE_MIN_RATE = 0.02f;
+constexpr float SKITTER_TRAVERSE_MAX_RATE = 16.f;
+constexpr float SKITTER_TRIGGER_SECONDS = 0.001f;
+const grotto::ExponentialRange SKITTER_TIME_RANGE(SKITTER_MIN_TIME, SKITTER_MAX_TIME);
+const grotto::ExponentialRange SKITTER_TRAVERSE_RANGE(SKITTER_TRAVERSE_MIN_RATE, SKITTER_TRAVERSE_MAX_RATE);
 
 inline float skitterTimeSeconds(float position) {
-  return SKITTER_MIN_TIME * dsp::exp2_taylor5(position * SKITTER_TIME_OCTAVES);
+  return SKITTER_TIME_RANGE.map(position);
 }
 
 inline float skitterTraverseRate(float position) {
-  return SKITTER_TRAVERSE_MIN_RATE * dsp::exp2_taylor5(position * SKITTER_TRAVERSE_OCTAVES);
+  return SKITTER_TRAVERSE_RANGE.map(position);
 }
 
 } // namespace
@@ -108,8 +99,8 @@ struct _SKITTER : Module {
   struct ChannelState {
     EnvelopeState env[2];
     dsp::SchmittTrigger gate[2];
-    dsp::PulseGenerator eorPulse;  // left end of rise
-    dsp::PulseGenerator eofPulse;  // right end of fall
+    dsp::PulseGenerator eorPulse; // left end of rise
+    dsp::PulseGenerator eofPulse; // right end of fall
     uint32_t traverseRng = 1u;
     float traversePhase = 0.f;
     float traverseFrom = 0.5f;
@@ -142,7 +133,7 @@ struct _SKITTER : Module {
     state.traverseRng = channelSeed(channel, 2);
     state.traversePhase = 0.f;
     state.traverseFrom = 0.5f;
-    state.traverseTo = skitterRandomUnit(state.traverseRng);
+    state.traverseTo = grotto::randomUnit(state.traverseRng);
   }
 
   void reseedChannel(int channel) {
@@ -172,9 +163,9 @@ struct _SKITTER : Module {
     env.levelJitter = 1.f;
     if (deviate <= 0.f)
       return;
-    float attackRand = skitterRandomUnit(env.rng) * 2.f - 1.f;
-    float decayRand = skitterRandomUnit(env.rng) * 2.f - 1.f;
-    float levelRand = skitterRandomUnit(env.rng);
+    float attackRand = grotto::randomUnit(env.rng) * 2.f - 1.f;
+    float decayRand = grotto::randomUnit(env.rng) * 2.f - 1.f;
+    float levelRand = grotto::randomUnit(env.rng);
     env.attackJitter = dsp::exp2_taylor5(attackRand * deviate);
     env.decayJitter = dsp::exp2_taylor5(decayRand * deviate);
     env.levelJitter = 1.f - 0.5f * deviate * levelRand;
@@ -273,7 +264,7 @@ struct _SKITTER : Module {
       if (state.traversePhase >= 1.f) {
         state.traversePhase -= std::floor(state.traversePhase);
         state.traverseFrom = state.traverseTo;
-        state.traverseTo = skitterRandomUnit(state.traverseRng);
+        state.traverseTo = grotto::randomUnit(state.traverseRng);
       }
       float traversePhase = state.traversePhase;
       float traverseEase = traversePhase * traversePhase * (3.f - 2.f * traversePhase);

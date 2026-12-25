@@ -1,7 +1,14 @@
 /*
  * A fairly simple low-pass gate
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
+
+namespace {
+
+const grotto::ExponentialRange CUTOFF_RANGE(20.f, 11000.f);
+
+} // namespace
 
 struct _CRICKET : Module {
   enum Params {
@@ -94,8 +101,7 @@ struct _CRICKET : Module {
 
         float env = envelope[s][c];
 
-        // 20 Hz to 11 kHz
-        float cutoffHz = 20.f * dsp::exp2_taylor5(9.102772f * env);
+        float cutoffHz = CUTOFF_RANGE.map(env);
         cutoffHz = std::min(cutoffHz, 0.45f * args.sampleRate);
         filter[s][c].setCutoffFreq(cutoffHz / args.sampleRate);
         float driven = inputs[inIdx].getPolyVoltage(c) * gain;

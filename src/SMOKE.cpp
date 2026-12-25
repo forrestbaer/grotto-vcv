@@ -4,6 +4,7 @@
  * LP / HP / Q shape every tap. TAP TILT offsets filters between taps.
  * TIME SCALE moves all tap times. FEEDBACK A/B/C are per lane.
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
 namespace {
@@ -15,13 +16,13 @@ constexpr float MAX_DELAY_SECONDS = 2.f;
 constexpr int MAX_DELAY_SAMPLES = (int)(MAX_SAMPLE_RATE * MAX_DELAY_SECONDS) + 4;
 constexpr float MIN_TAP_SECONDS = 0.005f;
 constexpr float MAX_TAP_SECONDS = 1.f;
-constexpr float TAP_TIME_OCTAVES = 7.643856f;
+const grotto::ExponentialRange TAP_TIME_RANGE(MIN_TAP_SECONDS, MAX_TAP_SECONDS);
 constexpr float MIN_LOWPASS_HZ = 80.f;
 constexpr float MAX_LOWPASS_HZ = 12000.f;
-constexpr float LOWPASS_OCTAVES = 8.228819f;
+const grotto::ExponentialRange LOWPASS_RANGE(MIN_LOWPASS_HZ, MAX_LOWPASS_HZ);
 constexpr float MIN_HIGHPASS_HZ = 20.f;
 constexpr float MAX_HIGHPASS_HZ = 8000.f;
-constexpr float HIGHPASS_OCTAVES = 9.228819f;
+const grotto::ExponentialRange HIGHPASS_RANGE(MIN_HIGHPASS_HZ, MAX_HIGHPASS_HZ);
 constexpr float MIN_RESONANCE = 0.1f;
 constexpr float MAX_RESONANCE = 1.6f;
 constexpr float TILT_OCTAVES = 2.25f;
@@ -45,15 +46,6 @@ struct LaneState {
   LaneState() : buffer(MAX_DELAY_SAMPLES, 0.f), writeIndex(0), feedbackSignal(0.f) {}
 };
 
-inline float softClip(float x) {
-  const float knee = 5.f;
-  const float magnitude = std::fabs(x);
-  if (magnitude <= knee)
-    return x;
-  const float y = 2.f * knee - knee * std::exp(-(magnitude - knee) / knee);
-  return x < 0.f ? -y : y;
-}
-
 inline float readTap(const std::vector<float> &buffer, int writeIndex, float delaySamples) {
   const int size = (int)buffer.size();
   float position = (float)writeIndex - delaySamples;
@@ -63,10 +55,6 @@ inline float readTap(const std::vector<float> &buffer, int writeIndex, float del
   const float fraction = position - (float)i0;
   const int i1 = i0 + 1 == size ? 0 : i0 + 1;
   return buffer[i0] + fraction * (buffer[i1] - buffer[i0]);
-}
-
-inline float tapTimeParam(float seconds) {
-  return std::log(seconds / MIN_TAP_SECONDS) / std::log(MAX_TAP_SECONDS / MIN_TAP_SECONDS);
 }
 
 } // namespace
@@ -151,8 +139,8 @@ struct _SMOKE : Module {
         tapTimeSmoothers[lane][tap].setLambda(1.f / TIME_SMOOTH_SECONDS);
     }
 
-    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff", " Hz", std::pow(2.f, LOWPASS_OCTAVES), MIN_LOWPASS_HZ);
-    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff", " Hz", std::pow(2.f, HIGHPASS_OCTAVES), MIN_HIGHPASS_HZ);
+    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff", " Hz", LOWPASS_RANGE.ratio(), MIN_LOWPASS_HZ);
+    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff", " Hz", HIGHPASS_RANGE.ratio(), MIN_HIGHPASS_HZ);
     configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance", " Q", 0.f, MAX_RESONANCE - MIN_RESONANCE, MIN_RESONANCE);
     configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt", " oct", 0.f, TILT_OCTAVES);
     configParam(TIME_SCALE, -1.f, 1.f, 0.f, "Tap time scale", "x", 2.f, 1.f);
@@ -163,7 +151,7 @@ struct _SMOKE : Module {
     const char *laneNames[LANE_COUNT] = {"A", "B", "C"};
     for (int lane = 0; lane < LANE_COUNT; lane++) {
       for (int tap = 0; tap < TAP_COUNT; tap++) {
-        const float defaultValue = tapTimeParam(DEFAULT_TAP_SECONDS[tap]);
+        const float defaultValue = TAP_TIME_RANGE.position(DEFAULT_TAP_SECONDS[tap]);
         configParam(TAP_A_1 + lane * TAP_COUNT + tap, 0.f, 1.f, defaultValue,
                     string::f("%s tap %d time", laneNames[lane], tap + 1));
       }
@@ -247,8 +235,8 @@ struct _SMOKE : Module {
     const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * 0.2f, -1.f, 1.f);
     const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * 0.2f, -1.f, 1.f);
 
-    const float lpBase = MIN_LOWPASS_HZ * dsp::exp2_taylor5(lpPosition * LOWPASS_OCTAVES);
-    const float hpBase = MIN_HIGHPASS_HZ * dsp::exp2_taylor5(hpPosition * HIGHPASS_OCTAVES);
+    const float lpBase = LOWPASS_RANGE.map(lpPosition);
+    const float hpBase = HIGHPASS_RANGE.map(hpPosition);
     const float resonance = MIN_RESONANCE + (MAX_RESONANCE - MIN_RESONANCE) * resonancePosition;
     const float timeScale = dsp::exp2_taylor5(timePosition);
 
@@ -266,7 +254,7 @@ struct _SMOKE : Module {
       float output = 0.f;
       for (int tap = 0; tap < TAP_COUNT; tap++) {
         const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_A_1 + lane * TAP_COUNT + tap].getValue());
-        const float tapSeconds = MIN_TAP_SECONDS * dsp::exp2_taylor5(timeKnobForTap * TAP_TIME_OCTAVES);
+        const float tapSeconds = TAP_TIME_RANGE.map(timeKnobForTap);
         float delaySamples = clamp(tapSeconds * timeScale, MIN_TAP_SECONDS * 0.5f, MAX_DELAY_SECONDS) * sampleRate;
         delaySamples = clamp(delaySamples, 1.f, (float)state.buffer.size() - 2.f);
 
@@ -284,7 +272,7 @@ struct _SMOKE : Module {
       }
 
       state.writeIndex = writeIndex + 1 == (int)state.buffer.size() ? 0 : writeIndex + 1;
-      state.feedbackSignal = softClip(output * feedbackGain);
+      state.feedbackSignal = grotto::softClip(output * feedbackGain);
 
       outputs[OUT_A + lane].setVoltage(clamp(output, -10.f, 10.f));
       lights[OUT_A_LIGHT + lane].setSmoothBrightness(clamp(std::fabs(output) / 10.f, 0.f, 1.f), args.sampleTime);

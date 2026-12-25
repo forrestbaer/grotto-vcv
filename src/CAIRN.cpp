@@ -76,7 +76,7 @@ struct _CAIRN : Module {
     channels = std::min(channels, PORT_MAX_CHANNELS);
 
     for (int c = 0; c < channels; c++) {
-      if (clockTrigger[c].process(inputs[CLOCK].getVoltage(c), 1.f, 0.1f)) {
+      if (clockTrigger[c].process(inputs[CLOCK].getVoltage(c), 0.1f, 1.f)) {
         uint8_t dataBit = inputs[DATA].getVoltage(c) > 1.f ? 1 : 0;
         state[c] = (uint8_t)(((state[c] << 1) | dataBit) & 0xFF);
       }

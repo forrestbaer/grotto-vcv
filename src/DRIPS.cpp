@@ -1,9 +1,12 @@
 /*
  * Grotto DRIPS - probable clock divider.
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
-static const float DRIPS_RATE_MIN = 2093.005f / 4096.f; // 12 octaves below max
+static const float DRIPS_RATE_MAX = 2093.005f;
+static const float DRIPS_RATE_MIN = DRIPS_RATE_MAX / 4096.f; // 12 octaves below max
+static const grotto::ExponentialRange DRIPS_RATE_RANGE(DRIPS_RATE_MIN, DRIPS_RATE_MAX);
 
 /* Order matches OUT1..OUT8 (upbeat group, then downbeat group). */
 static const unsigned int DRIPS_DIVISORS[8] = {3, 2, 7, 11, 2, 3, 11, 7};
@@ -85,7 +88,7 @@ struct _DRIPS : Module {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
     configParam(KNOB_BERNOULLI, -5.f, 5.f, 0.f, "Bernoulli bias", " V");
-    configParam(KNOB_RATE, 0.f, 1.f, 0.5f, "Clock rate", " Hz", 4096.f, DRIPS_RATE_MIN);
+    configParam(KNOB_RATE, 0.f, 1.f, 0.5f, "Clock rate", " Hz", DRIPS_RATE_RANGE.ratio(), DRIPS_RATE_MIN);
 
     configInput(CV_BERNOULLI, "Bernoulli bias CV");
     configInput(CV_EXTCLK, "External clock");
@@ -220,7 +223,7 @@ struct _DRIPS : Module {
         extClockTime = 0.f;
       }
       float rate = clamp(params[KNOB_RATE].getValue(), 0.f, 1.f);
-      float frequency = DRIPS_RATE_MIN * std::exp2(rate * 12.f);
+      float frequency = DRIPS_RATE_RANGE.map(rate);
       clockPeriod = 1.f / frequency;
       clockPhase += frequency * args.sampleTime;
       if (clockPhase >= 1.0) {

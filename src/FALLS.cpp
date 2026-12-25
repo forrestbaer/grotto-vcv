@@ -10,6 +10,7 @@
  *              METAL (dense inharmonic bell/plate modes)
  *
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
 namespace {
@@ -24,6 +25,11 @@ constexpr float FALLS_ATTACK_TIME = 0.003f; // smoothstep fade-in, seconds
 /* D-A-E home pitches: each voice's Frequency control starts here at zero
  * and rises exponentially to FALLS_MAX_FREQ at full scale. */
 const float FALLS_BASE_FREQ[FALLS_VOICES] = {73.42f, 110.f, 164.81f};
+const grotto::ExponentialRange FALLS_FREQ_RANGE[FALLS_VOICES] = {
+    {FALLS_BASE_FREQ[0], FALLS_MAX_FREQ},
+    {FALLS_BASE_FREQ[1], FALLS_MAX_FREQ},
+    {FALLS_BASE_FREQ[2], FALLS_MAX_FREQ},
+};
 
 const float FALLS_WIRE_RATIO[FALLS_MODES] = {1.f, 3.f, 5.f, 7.f, 9.f, 11.f};
 const float FALLS_METAL_RATIO[FALLS_MODES] = {1.f, 1.593f, 2.136f, 2.653f, 3.156f, 4.119f};
@@ -32,18 +38,6 @@ const float FALLS_METAL_WEIGHT[FALLS_MODES] = {1.f, 0.56f, 0.40f, 0.29f, 0.22f, 
 
 const float FALLS_AM_COS[FALLS_MODES] = {1.000000000f, 0.453596121f, -0.588501117f, -0.987479770f, -0.307332870f, 0.708669774f};
 const float FALLS_AM_SIN[FALLS_MODES] = {0.000000000f, 0.891207360f, 0.808496404f, -0.157745694f, -0.951602074f, -0.705540326f};
-
-inline uint32_t fallsNextRandom(uint32_t &state) {
-  state ^= state << 13;
-  state ^= state >> 17;
-  state ^= state << 5;
-  return state;
-}
-
-/* Uniform in [0, 1). */
-inline float fallsRandomUnit(uint32_t &state) {
-  return (float)(fallsNextRandom(state) >> 8) * (1.f / 16777216.f);
-}
 
 inline uint32_t fallsSeed(int voice) {
   /* Fixed per-voice seeds make reset/regression behaviour deterministic. */
@@ -103,9 +97,9 @@ void triggerFallsVoice(FallsVoice &voice, float velocity, bool metal) {
   voice.shimPhase = 0.f;
   voice.metal = metal;
 
-  const float strikePhase = metal ? 0.f : fallsRandomUnit(voice.rng) * FALLS_TWO_PI;
+  const float strikePhase = metal ? 0.f : grotto::randomUnit(voice.rng) * FALLS_TWO_PI;
   for (int p = 0; p < FALLS_MODES; p++) {
-    const float phase = metal ? fallsRandomUnit(voice.rng) * FALLS_TWO_PI : strikePhase * FALLS_WIRE_RATIO[p];
+    const float phase = metal ? grotto::randomUnit(voice.rng) * FALLS_TWO_PI : strikePhase * FALLS_WIRE_RATIO[p];
     const float re = velocity * std::cos(phase);
     const float im = velocity * std::sin(phase);
     voice.reA[p] = re;
@@ -136,8 +130,7 @@ void updateFallsVoice(FallsVoice &voice, int voiceIndex, const Module::ProcessAr
   /* Frequency rises exponentially from the voice's D-A-E home pitch to
    * 12 kHz. Modes are clamped to the same 12 kHz ceiling (and below Nyquist
    * on unusually low sample rates) so the top of the range stays playable. */
-  const float octavesToMax = std::log2(FALLS_MAX_FREQ / FALLS_BASE_FREQ[voiceIndex]);
-  const float baseFrequency = FALLS_BASE_FREQ[voiceIndex] * dsp::exp2_taylor5(frequencyPos * octavesToMax);
+  const float baseFrequency = FALLS_FREQ_RANGE[voiceIndex].map(frequencyPos);
   const float maxFrequency = std::min(FALLS_MAX_FREQ, 0.45f / dt);
   const float *ratios = metal ? FALLS_METAL_RATIO : FALLS_WIRE_RATIO;
   const float partialSlope = metal ? 0.10f : 0.32f;

@@ -2,6 +2,7 @@
  * Grotto SOLEMN: Distortion/Grit + Bitcrusher/Sample-Rate Reducer
  *
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
 namespace {
@@ -34,15 +35,6 @@ struct SolemnCrushChannel {
   float bitAmount = 0.f;
   dsp::BiquadFilter lowpass[SOLEMN_LPF_SECTIONS];
 };
-
-/** Slope-1 limiter with a smooth knee. The output approaches knee * 2. */
-inline float solemnSoftClip(float x, float knee) {
-  float magnitude = std::fabs(x);
-  if (magnitude <= knee)
-    return x;
-  float y = knee + knee * (1.f - std::exp(-(magnitude - knee) / knee));
-  return x < 0.f ? -y : y;
-}
 
 inline float solemnSmooth(float current, float target, float coeff) {
   float next = current + (target - current) * coeff;
@@ -250,7 +242,7 @@ struct _SOLEMN : Module {
         dc.dcX = z;
         dc.dcY = dcOut;
 
-        const float out = solemnSoftClip(dcOut, SOLEMN_SOFT_KNEE);
+        const float out = grotto::softClip(dcOut, SOLEMN_SOFT_KNEE);
         outputs[outIdx].setVoltage(out, c);
         distOut[lane][c] = out;
 
@@ -290,7 +282,7 @@ struct _SOLEMN : Module {
         const float in = connected ? inputs[inIdx].getPolyVoltage(c) : distOut[lane][c];
 
         // Sample-and-hold clock. At rateAmount = 0 it runs at the host rate.
-        const float heldRate = sr * dsp::exp2_taylor5(-SOLEMN_RATE_DROP_OCTAVES * cs.rateAmount);
+        const float heldRate = grotto::expRange(sr, -SOLEMN_RATE_DROP_OCTAVES, cs.rateAmount);
         cs.holdPhase += heldRate * dt;
         if (cs.holdPhase >= 1.f) {
           cs.holdPhase -= 1.f;

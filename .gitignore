@@ -1,6 +1,11 @@
 .DS_Store
+AGENTS.md
 build
 dist
 plugin.dylib
 design
+tools
+tests
 compile_commands.json
+__pycache__/
+*.py[cod]

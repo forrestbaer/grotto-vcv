@@ -4,15 +4,19 @@
 #include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
-static const float DRIPS_RATE_MAX = 2093.005f;
-static const float DRIPS_RATE_MIN = DRIPS_RATE_MAX / 4096.f; // 12 octaves below max
-static const grotto::ExponentialRange DRIPS_RATE_RANGE(DRIPS_RATE_MIN, DRIPS_RATE_MAX);
+namespace {
 
-/* Order matches OUT1..OUT8 (upbeat group, then downbeat group). */
-static const unsigned int DRIPS_DIVISORS[8] = {3, 2, 7, 11, 2, 3, 11, 7};
-static const unsigned int DRIPS_BEATS[8] = {2, 1, 6, 10, 0, 0, 0, 0};
-/* Prime ratios selectable with KNOB_RATE while an external clock is patched. */
-static const unsigned int DRIPS_PRIMES[5] = {2, 3, 5, 7, 11};
+constexpr float DRIPS_RATE_MAX = 2093.005f;
+constexpr float DRIPS_RATE_MIN = DRIPS_RATE_MAX / 4096.f; // 12 octaves below max
+const grotto::ExponentialRange DRIPS_RATE_RANGE(DRIPS_RATE_MIN, DRIPS_RATE_MAX);
+
+// Order matches OUT1..OUT8 (upbeat group, then downbeat group).
+constexpr unsigned int DRIPS_DIVISORS[8] = {3, 2, 7, 11, 2, 3, 11, 7};
+constexpr unsigned int DRIPS_BEATS[8] = {2, 1, 6, 10, 0, 0, 0, 0};
+// Prime ratios selectable with KNOB_RATE while an external clock is patched.
+constexpr unsigned int DRIPS_PRIMES[5] = {2, 3, 5, 7, 11};
+
+} // namespace
 
 struct _DRIPS : Module {
   enum Params {
@@ -29,12 +33,12 @@ struct _DRIPS : Module {
   enum Outputs {
     OUT_LEFT,  // left side clock * bernoulli
     OUT_RIGHT, // right side clock * bernoulli
-    /* left group, TL to BR */
+    // left group, TL to BR
     OUT1, // clock upbeat/3
     OUT2, // clock upbeat/2
     OUT3, // clock upbeat/7
     OUT4, // clock upbeat/11
-    /* right group, TL to BR */
+    // right group, TL to BR
     OUT5, // clock downbeat/2
     OUT6, // clock downbeat/3
     OUT7, // clock downbeat/11
@@ -64,24 +68,24 @@ struct _DRIPS : Module {
   dsp::PulseGenerator dividerPulse[8];
   dsp::PulseGenerator clockPulse;
 
-  /* Current master clock period, in seconds. */
+  // Current master clock period, in seconds.
   float clockPeriod = 1.f / (DRIPS_RATE_MIN * 64.f);
-  /* Internal clock phase, in cycles. */
+  // Internal clock phase, in cycles.
   double clockPhase = 0.0;
-  /* Time since the previous external clock edge. */
+  // Time since the previous external clock edge.
   float extClockTime = 0.f;
-  /* Measured period of the external clock, in seconds. */
+  // Measured period of the external clock, in seconds.
   float extPeriod = 1.f / (DRIPS_RATE_MIN * 64.f);
-  /* Prime ratio selected by KNOB_RATE in external-clock mode. */
+  // Prime ratio selected by KNOB_RATE in external-clock mode.
   int extRateStep = 0;
-  /* External edges counted for clock division. */
+  // External edges counted for clock division.
   unsigned int extEdgeCount = 0;
-  /* Pending sub-ticks and time until the next one for clock multiplication. */
+  // Pending sub-ticks and time until the next one for clock multiplication.
   int extSubTicksRemaining = 0;
   float extSubTickTime = 0.f;
   bool extClockHadEdge = false;
   bool extClockWasConnected = false;
-  /* Number of master ticks since the last reset. */
+  // Number of master ticks since the last reset.
   unsigned int dividerCount = 0;
 
   _DRIPS() {
@@ -97,13 +101,13 @@ struct _DRIPS : Module {
     configOutput(OUT_LEFT, "Clock (left)");
     configOutput(OUT_RIGHT, "Clock (right)");
 
-    /* left */
+    // left
     configOutput(OUT1, "Clock upbeat /3");
     configOutput(OUT2, "Clock upbeat /2");
     configOutput(OUT3, "Clock upbeat /7");
     configOutput(OUT4, "Clock upbeat /11");
 
-    /* right */
+    // right
     configOutput(OUT5, "Clock downbeat /2");
     configOutput(OUT6, "Clock downbeat /3");
     configOutput(OUT7, "Clock downbeat /11");
@@ -123,7 +127,8 @@ struct _DRIPS : Module {
     configLight(LED12, "Reset");
   }
 
-  void onReset() override {
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
     extClockTrigger.reset();
     resetTrigger.reset();
     leftPulse.reset();
@@ -151,13 +156,13 @@ struct _DRIPS : Module {
     resetTrigger.process(inputs[CV_RESET].getVoltage(), 0.1f, 1.f);
     bool resetHigh = resetTrigger.isHigh();
 
-    /* Advance the master clock. An external clock, when patched, replaces
-     * the internal oscillator. */
+    // Advance the master clock. An external clock, when patched, replaces
+    // the internal oscillator.
     bool tick = false;
     bool extClockConnected = inputs[CV_EXTCLK].isConnected();
     if (extClockConnected) {
       if (!extClockWasConnected) {
-        /* Don't measure the time the cable spent unpatched. */
+        // Don't measure the time the cable spent unpatched.
         extClockHadEdge = false;
         extClockTime = 0.f;
         extRateStep = 0;
@@ -166,7 +171,7 @@ struct _DRIPS : Module {
         extSubTickTime = 0.f;
       }
 
-      /* In external-clock mode, RATE selects one of the prime ratios. */
+      // In external-clock mode, RATE selects one of the prime ratios.
       float rate = clamp(params[KNOB_RATE].getValue(), 0.f, 1.f);
       int step = (int)std::round((rate - 0.5f) * 10.f);
       step = clamp(step, -5, 5);
@@ -195,7 +200,7 @@ struct _DRIPS : Module {
         extClockHadEdge = true;
 
         if (step > 0) {
-          /* The input edge is the first tick of the multiplied clock. */
+          // The input edge is the first tick of the multiplied clock.
           int multiplier = (int)DRIPS_PRIMES[step - 1];
           tick = true;
           extSubTicksRemaining = firstEdge ? 0 : multiplier - 1;
@@ -234,7 +239,7 @@ struct _DRIPS : Module {
     extClockWasConnected = extClockConnected;
 
     if (resetHigh) {
-      /* Reset holds every divider at its first beat and silences the module. */
+      // Reset holds every divider at its first beat and silences the module.
       dividerCount = 0;
       leftPulse.reset();
       rightPulse.reset();
@@ -253,7 +258,7 @@ struct _DRIPS : Module {
           dividerPulse[i].trigger(0.5f * DRIPS_DIVISORS[i] * period);
       }
 
-      /* Each side independently skips or passes the tick. */
+      // Each side independently skips or passes the tick.
       float bias = params[KNOB_BERNOULLI].getValue() + inputs[CV_BERNOULLI].getNormalVoltage(0.f);
       float leftChance = clamp(0.5f - bias * 0.1f, 0.f, 1.f);
       float rightChance = clamp(0.5f + bias * 0.1f, 0.f, 1.f);

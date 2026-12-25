@@ -1,5 +1,5 @@
 /*
- * Grotto LICHEN - Macro knob changing one voltage into many
+ * Grotto LICHEN - macro knob changing one voltage into many.
  */
 #include "plugin.hpp"
 
@@ -59,40 +59,32 @@ struct _LICHEN : Module {
     configInput(CVY, "Macro CV");
 
     // Folded ring modulation: fold(3 * X * Y)
-    configOutput(OUT1, "");
+    configOutput(OUT1, "Folded ring modulation");
     // Phase-modulated sine: fold(10 * sin(X + Y))
-    configOutput(OUT2, "");
+    configOutput(OUT2, "Phase-modulated sine");
     // Folded quadratic: fold(0.5 * X * Y^2)
-    configOutput(OUT3, "");
+    configOutput(OUT3, "Folded quadratic");
     // Quantized product: fold(floor(X * Y))
-    configOutput(OUT4, "");
+    configOutput(OUT4, "Quantized product");
     // Omega-rate sine: fold(10 * sin(2 * W * X + Y))
-    configOutput(OUT5, "");
+    configOutput(OUT5, "Omega-rate sine");
     // Omega-gain fold: fold(X * Y * W^2)
-    configOutput(OUT6, "");
+    configOutput(OUT6, "Omega-gain fold");
     // Omega power shaper: fold(10 * sign(XY) * (|XY| / 5)^W)
-    configOutput(OUT7, "");
+    configOutput(OUT7, "Omega power shaper");
     // X * Y crossing Z trigger (5 ms)
-    configOutput(OUT8, "");
+    configOutput(OUT8, "X*Y crossing trigger");
     // Z phase-modulated sine: fold(10 * sin(2 * X * Y + 2 * Z))
-    configOutput(OUT9, "");
+    configOutput(OUT9, "Z phase-modulated sine");
     // Z threshold square: X * Y > Z ? 5V : -5V
-    configOutput(OUT10, "");
+    configOutput(OUT10, "Z threshold square");
 
-    configLight(LED1, "");
-    configLight(LED2, "");
-    configLight(LED3, "");
-    configLight(LED4, "");
-    configLight(LED5, "");
-    configLight(LED6, "");
-    configLight(LED7, "");
-    configLight(LED8, "");
-    configLight(LED9, "");
-    configLight(LED10, "");
-    configLight(LED11, "");
+    for (int i = 0; i < 10; i++)
+      configLight(LED1 + i, string::f("Output %d", i + 1));
+    configLight(LED11, "Macro CV");
   }
 
-  // Soft-saturate continuous outputs toward the ±10V range.
+  // Soft-saturate continuous outputs toward the +/-10 V range.
   static float saturateOutput(float voltage) {
     if (!std::isfinite(voltage))
       return 0.f;
@@ -101,6 +93,14 @@ struct _LICHEN : Module {
 
   int triggerSign[PORT_MAX_CHANNELS] = {};
   int triggerSamples[PORT_MAX_CHANNELS] = {};
+
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
+    for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
+      triggerSign[c] = 0;
+      triggerSamples[c] = 0;
+    }
+  }
 
   void process(const ProcessArgs &args) override {
     float w = params[KNOBW].getValue();

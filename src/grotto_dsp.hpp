@@ -5,6 +5,8 @@
 
 namespace grotto {
 
+constexpr float TWO_PI = 6.28318530717958647692f;
+
 inline uint32_t nextRandom(uint32_t &state) {
   state ^= state << 13;
   state ^= state >> 17;

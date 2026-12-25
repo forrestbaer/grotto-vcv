@@ -1,6 +1,5 @@
 /*
- * Grotto - CAIRN
- * 8 stage shift register
+ * Grotto CAIRN - 8 stage shift register.
  */
 #include "plugin.hpp"
 
@@ -66,6 +65,14 @@ struct _CAIRN : Module {
 
     for (int s = 0; s < 256; s++) {
       steppedTable[s] = -5.f + 10.f * (float)s / 255.f;
+    }
+  }
+
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
+    for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
+      state[c] = 0;
+      clockTrigger[c].reset();
     }
   }
 

@@ -1,8 +1,8 @@
 /*
- * Grotto - GLYPH
- * 3x 1->2 Switches (audio/CV) with B Output normalled
- * to next input for sections one and two. Input one
- * normalled to 10V when nothing else patched.
+ * Grotto GLYPH - 3x 1->2 switches (audio/CV).
+ *
+ * B output is normalled to the next input for sections one and two.
+ * Input one is normalled to 10 V when nothing is patched.
  */
 #include "plugin.hpp"
 
@@ -40,7 +40,7 @@ struct _GLYPH : Module {
 
   static constexpr int NUM_SECTIONS = 3;
 
-  /* false selects A, true selects B. */
+  // false selects A, true selects B.
   uint8_t state[NUM_SECTIONS][PORT_MAX_CHANNELS] = {};
   dsp::SchmittTrigger trigger[NUM_SECTIONS][PORT_MAX_CHANNELS];
   dsp::PulseGenerator triggerPulse[NUM_SECTIONS];
@@ -72,6 +72,18 @@ struct _GLYPH : Module {
     configLight(LED_TRIG3, "Trigger");
     configLight(LED_OUT3A, "3A Active");
     configLight(LED_OUT3B, "3B Active");
+  }
+
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
+    for (int s = 0; s < NUM_SECTIONS; s++) {
+      prevChannels[s] = 0;
+      triggerPulse[s].reset();
+      for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
+        state[s][c] = 0;
+        trigger[s][c].reset();
+      }
+    }
   }
 
   void process(const ProcessArgs &args) override {

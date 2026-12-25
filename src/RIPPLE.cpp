@@ -1,13 +1,14 @@
 /*
- * Quad Sine LFO with Tap-Tempo and phase spread.
+ * Grotto RIPPLE - quad sine LFO with tap tempo and phase spread.
  *
  * 3 trigger pulses at the tap-tempo input determine LFO rates.
- * LFO phase can be shifted so that each lfo is PHASE*90 degrees
- * ahead of the lfo above it. Tap-tempo multiple switch allows
+ * LFO phase can be shifted so that each LFO is PHASE*90 degrees
+ * ahead of the LFO above it. Tap-tempo multiple switch allows
  * for dividing or multiplying the tap tempo rate currently set.
- * No output without a clock on it's input.
+ * No output without a clock on its input.
  *
  */
+#include "grotto_dsp.hpp"
 #include "plugin.hpp"
 
 struct _RIPPLE : Module {
@@ -62,6 +63,18 @@ struct _RIPPLE : Module {
     configLight(LED4, "Sine 4");
   }
 
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
+    tapTrigger.reset();
+    tapTimer = 0.0;
+    tapIntervals[0] = 0.0;
+    tapIntervals[1] = 0.0;
+    tapIntervalCount = 0;
+    haveTap = false;
+    baseFrequency = 0.f;
+    phase = 0.f;
+  }
+
   void process(const ProcessArgs &args) override {
     for (int i = 0; i < OUTPUTS_LEN; i++)
       outputs[i].setChannels(1);
@@ -104,7 +117,7 @@ struct _RIPPLE : Module {
     for (int i = 0; i < OUTPUTS_LEN; i++) {
       float p = phase + i * spread * 0.25f;
       p -= std::floor(p);
-      float sine = std::sin(2.f * M_PI * p);
+      float sine = std::sin(grotto::TWO_PI * p);
       outputs[i].setVoltage(5.f * sine);
       lights[i].setSmoothBrightness((sine + 1.f) * 0.5f, args.sampleTime);
     }

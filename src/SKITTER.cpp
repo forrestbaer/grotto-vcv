@@ -1,5 +1,5 @@
 /*
- * Grotto - SKITTER - Semi-random evolving envelopes
+ * Grotto SKITTER - semi-random evolving envelopes.
  *
  * OUT_EOR_L emits a 10 V, 1 ms trigger when the left envelope reaches its
  * peak; OUT_EOF_R does the same when the right envelope reaches zero. Both
@@ -11,6 +11,7 @@
 
 namespace {
 
+constexpr int SKITTER_SIDES = 2;
 constexpr float SKITTER_MIN_TIME = 0.001f;
 constexpr float SKITTER_MAX_TIME = 8.f;
 constexpr float SKITTER_TRAVERSE_MIN_RATE = 0.02f;
@@ -86,6 +87,12 @@ struct _SKITTER : Module {
     STAGE_HOLD
   };
 
+  enum Mode {
+    MODE_LOOP,
+    MODE_TRIGGER,
+    MODE_GATE
+  };
+
   struct EnvelopeState {
     float level = 0.f;
     int stage = STAGE_IDLE;
@@ -97,8 +104,8 @@ struct _SKITTER : Module {
   };
 
   struct ChannelState {
-    EnvelopeState env[2];
-    dsp::SchmittTrigger gate[2];
+    EnvelopeState env[SKITTER_SIDES];
+    dsp::SchmittTrigger gate[SKITTER_SIDES];
     dsp::PulseGenerator eorPulse; // left end of rise
     dsp::PulseGenerator eofPulse; // right end of fall
     uint32_t traverseRng = 1u;
@@ -106,6 +113,22 @@ struct _SKITTER : Module {
     float traverseFrom = 0.5f;
     float traverseTo = 0.5f;
   };
+
+  struct SideMap {
+    int attackParam;
+    int decayParam;
+    int ampParam;
+    int deviateParam;
+    int modeParam;
+    int triggerInput;
+    int attackInput;
+    int decayInput;
+    int ampInput;
+    int deviateInput;
+    int envOutput;
+  };
+
+  static const SideMap SIDE_MAP[SKITTER_SIDES];
 
   ChannelState channelState[PORT_MAX_CHANNELS];
   int activeChannels = 1;
@@ -119,7 +142,7 @@ struct _SKITTER : Module {
 
   void resetChannel(int channel) {
     ChannelState &state = channelState[channel];
-    for (int s = 0; s < 2; s++) {
+    for (int s = 0; s < SKITTER_SIDES; s++) {
       state.env[s].level = 0.f;
       state.env[s].stage = STAGE_IDLE;
       state.env[s].attackJitter = 1.f;
@@ -138,7 +161,7 @@ struct _SKITTER : Module {
 
   void reseedChannel(int channel) {
     ChannelState &state = channelState[channel];
-    for (int s = 0; s < 2; s++)
+    for (int s = 0; s < SKITTER_SIDES; s++)
       state.env[s].rng = channelSeed(channel, s);
     state.traverseRng = channelSeed(channel, 2);
   }
@@ -149,14 +172,14 @@ struct _SKITTER : Module {
     activeChannels = 1;
   }
 
-  void onReset() override {
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
     resetAll();
   }
 
-  /** Pick the random variation used for the envelope cycle that is starting.
-   * DEVIATE controls both the shared, slowly changing shape (computed from
-   * the traverse signal) and this independent per-cycle jitter.
-   */
+  // Pick the random variation used for the envelope cycle that is starting.
+  // DEVIATE controls both the shared, slowly changing shape (computed from
+  // the traverse signal) and this independent per-cycle jitter.
   void beginEnvelopeCycle(EnvelopeState &env, float deviate) {
     env.attackJitter = 1.f;
     env.decayJitter = 1.f;
@@ -171,39 +194,96 @@ struct _SKITTER : Module {
     env.levelJitter = 1.f - 0.5f * deviate * levelRand;
   }
 
+  void advanceEnvelope(EnvelopeState &env, int mode, bool triggered, bool gateHigh,
+                       float attackInc, float decayInc, float deviate,
+                       bool &endOfRise, bool &endOfFall) {
+    if (mode == MODE_LOOP) { // free-running
+      if (env.stage == STAGE_HOLD)
+        env.stage = STAGE_ATTACK;
+      if (triggered || env.stage == STAGE_IDLE) {
+        beginEnvelopeCycle(env, deviate);
+        env.stage = STAGE_ATTACK;
+      }
+    } else if (mode == MODE_TRIGGER) { // one-shot
+      if (env.stage == STAGE_HOLD)
+        env.stage = STAGE_DECAY;
+      if (triggered) {
+        beginEnvelopeCycle(env, deviate);
+        env.stage = STAGE_ATTACK;
+      }
+    } else { // gate
+      if (triggered) {
+        beginEnvelopeCycle(env, deviate);
+        env.stage = STAGE_ATTACK;
+      }
+      if (gateHigh) {
+        if (env.stage == STAGE_IDLE) {
+          beginEnvelopeCycle(env, deviate);
+          env.stage = STAGE_ATTACK;
+        } else if (env.stage == STAGE_DECAY) {
+          env.stage = STAGE_ATTACK;
+        }
+      } else if (env.stage == STAGE_ATTACK || env.stage == STAGE_HOLD) {
+        env.stage = STAGE_DECAY;
+      }
+    }
+
+    if (env.stage == STAGE_ATTACK) {
+      env.level += attackInc;
+      if (env.level >= 1.f) {
+        env.level = 1.f;
+        env.stage = (mode == MODE_GATE && gateHigh) ? STAGE_HOLD : STAGE_DECAY;
+        endOfRise = true;
+      }
+    } else if (env.stage == STAGE_HOLD) {
+      env.level = 1.f;
+    } else if (env.stage == STAGE_DECAY) {
+      env.level -= decayInc;
+      if (env.level <= 0.f) {
+        env.level = 0.f;
+        endOfFall = true;
+        if (mode == MODE_LOOP) {
+          beginEnvelopeCycle(env, deviate);
+          env.stage = STAGE_ATTACK;
+        } else {
+          env.stage = STAGE_IDLE;
+        }
+      }
+    } else if (mode == MODE_TRIGGER) {
+      env.level = 0.f;
+    }
+  }
+
   _SKITTER() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configParam(KNOB_ATTACK_L, 0.f, 1.f, 0.f, "Left attack");
-    configParam(KNOB_DECAY_L, 0.f, 1.f, 0.f, "Left decay");
-    configParam(KNOB_ATTACK_R, 0.f, 1.f, 0.f, "Right attack");
-    configParam(KNOB_DECAY_R, 0.f, 1.f, 0.f, "Right decay");
-    configParam(KNOB_AMP_L, 0.f, 1.f, 0.f, "Left amplitude");
-    configParam(KNOB_DEVIATE_L, 0.f, 1.f, 0.f, "Left deviation");
-    configParam(KNOB_DEVIATE_R, 0.f, 1.f, 0.f, "Right deviation");
-    configParam(KNOB_AMP_R, 0.f, 1.f, 0.f, "Right amplitude");
-    configParam(KNOB_TRAVERSE, 0.f, 1.f, 0.5f, "Traverse rate");
+    for (int s = 0; s < SKITTER_SIDES; s++) {
+      const SideMap &map = SIDE_MAP[s];
+      const char *side = s == 0 ? "Left" : "Right";
+      configParam(map.attackParam, 0.f, 1.f, 0.f, string::f("%s attack", side), " s", SKITTER_TIME_RANGE.ratio(), SKITTER_MIN_TIME);
+      configParam(map.decayParam, 0.f, 1.f, 0.f, string::f("%s decay", side), " s", SKITTER_TIME_RANGE.ratio(), SKITTER_MIN_TIME);
+      configParam(map.ampParam, 0.f, 1.f, 0.f, string::f("%s amplitude", side), "%", 0.f, 100.f);
+      configParam(map.deviateParam, 0.f, 1.f, 0.f, string::f("%s deviation", side), "%", 0.f, 100.f);
+    }
+    configParam(KNOB_TRAVERSE, 0.f, 1.f, 0.5f, "Traverse rate", " Hz", SKITTER_TRAVERSE_RANGE.ratio(), SKITTER_TRAVERSE_MIN_RATE);
 
-    configSwitch(MODE1, 0.0, 2.0, 1.0, "Left mode", {"LOOP", "TRIGGER", "GATE"});
-    configSwitch(MODE2, 0.0, 2.0, 1.0, "Right mode", {"LOOP", "TRIGGER", "GATE"});
-
-    configInput(CV_TRIG1, "Left trigger / gate");
-    configInput(CV_TRIG2, "Right trigger / gate");
-    configInput(CV_ATTACK_L, "Left attack CV");
-    configInput(CV_DECAY_L, "Left decay CV");
-    configInput(CV_ATTACK_R, "Right attack CV");
-    configInput(CV_DECAY_R, "Right decay CV");
+    for (int s = 0; s < SKITTER_SIDES; s++) {
+      const SideMap &map = SIDE_MAP[s];
+      const char *side = s == 0 ? "Left" : "Right";
+      configSwitch(map.modeParam, 0.0, 2.0, 1.0, string::f("%s mode", side), {"LOOP", "TRIGGER", "GATE"});
+      configInput(map.triggerInput, string::f("%s trigger / gate", side));
+      configInput(map.attackInput, string::f("%s attack CV", side));
+      configInput(map.decayInput, string::f("%s decay CV", side));
+      configInput(map.ampInput, string::f("%s amplitude CV", side));
+      configInput(map.deviateInput, string::f("%s deviation CV", side));
+    }
     configInput(CV_TRAVERSE, "Traverse rate CV");
-    configInput(CV_AMP_L, "Left amplitude CV");
-    configInput(CV_DEVIATE_L, "Left deviation CV");
-    configInput(CV_DEVIATE_R, "Right deviation CV");
-    configInput(CV_AMP_R, "Right amplitude CV");
 
     configOutput(OUT_EOR_L, "Left end-of-rise trigger");
-    configOutput(OUT_ENV_L, "Left envelope (0–10 V)");
-    configOutput(OUT_ENV_R, "Right envelope (0–10 V)");
+    for (int s = 0; s < SKITTER_SIDES; s++)
+      configOutput(SIDE_MAP[s].envOutput, string::f("%s envelope (0-10 V)", s == 0 ? "Left" : "Right"));
     configOutput(OUT_EOF_R, "Right end-of-fall trigger");
-    configOutput(OUT_TRAVERSE, "Traverse (0–10 V)");
+    configOutput(OUT_TRAVERSE, "Traverse (0-10 V)");
     configOutput(OUT_TRAVERSE_INV, "Inverted traverse (0 to -10 V)");
 
     configLight(LED1, "Left end-of-rise trigger");
@@ -219,18 +299,6 @@ struct _SKITTER : Module {
   }
 
   void process(const ProcessArgs &args) override {
-    const int attackParams[2] = {KNOB_ATTACK_L, KNOB_ATTACK_R};
-    const int decayParams[2] = {KNOB_DECAY_L, KNOB_DECAY_R};
-    const int ampParams[2] = {KNOB_AMP_L, KNOB_AMP_R};
-    const int deviateParams[2] = {KNOB_DEVIATE_L, KNOB_DEVIATE_R};
-    const int modeParams[2] = {MODE1, MODE2};
-    const int triggerInputs[2] = {CV_TRIG1, CV_TRIG2};
-    const int attackInputs[2] = {CV_ATTACK_L, CV_ATTACK_R};
-    const int decayInputs[2] = {CV_DECAY_L, CV_DECAY_R};
-    const int ampInputs[2] = {CV_AMP_L, CV_AMP_R};
-    const int deviateInputs[2] = {CV_DEVIATE_L, CV_DEVIATE_R};
-    const int envOutputs[2] = {OUT_ENV_L, OUT_ENV_R};
-
     int nChannels = 1;
     for (int i = 0; i < INPUTS_LEN; i++)
       nChannels = std::max(nChannels, (int)inputs[i].getChannels());
@@ -246,8 +314,8 @@ struct _SKITTER : Module {
     }
     activeChannels = nChannels;
 
-    float maxLevel[2] = {0.f, 0.f};
-    float deviateSum[2] = {0.f, 0.f};
+    float maxLevel[SKITTER_SIDES] = {};
+    float deviateSum[SKITTER_SIDES] = {};
     float traverseSum = 0.f;
     float eorOn = 0.f;
     float eofOn = 0.f;
@@ -274,11 +342,12 @@ struct _SKITTER : Module {
       outputs[OUT_TRAVERSE].setVoltage(traverse * 10.f, c);
       outputs[OUT_TRAVERSE_INV].setVoltage(-traverse * 10.f, c);
 
-      for (int s = 0; s < 2; s++) {
-        float attackPos = params[attackParams[s]].getValue() + inputs[attackInputs[s]].getPolyVoltage(c) * 0.1f;
-        float decayPos = params[decayParams[s]].getValue() + inputs[decayInputs[s]].getPolyVoltage(c) * 0.1f;
-        float ampPos = params[ampParams[s]].getValue() + inputs[ampInputs[s]].getPolyVoltage(c) * 0.1f;
-        float deviate = params[deviateParams[s]].getValue() + inputs[deviateInputs[s]].getPolyVoltage(c) * 0.1f;
+      for (int s = 0; s < SKITTER_SIDES; s++) {
+        const SideMap &map = SIDE_MAP[s];
+        float attackPos = params[map.attackParam].getValue() + inputs[map.attackInput].getPolyVoltage(c) * 0.1f;
+        float decayPos = params[map.decayParam].getValue() + inputs[map.decayInput].getPolyVoltage(c) * 0.1f;
+        float ampPos = params[map.ampParam].getValue() + inputs[map.ampInput].getPolyVoltage(c) * 0.1f;
+        float deviate = params[map.deviateParam].getValue() + inputs[map.deviateInput].getPolyVoltage(c) * 0.1f;
         attackPos = clamp(attackPos, 0.f, 1.f);
         decayPos = clamp(decayPos, 0.f, 1.f);
         ampPos = clamp(ampPos, 0.f, 1.f);
@@ -287,10 +356,10 @@ struct _SKITTER : Module {
         EnvelopeState &env = state.env[s];
         dsp::SchmittTrigger &gate = state.gate[s];
         dsp::SchmittTrigger::Event event = gate.processEvent(
-            inputs[triggerInputs[s]].getPolyVoltage(c), 0.1f, 1.f);
+            inputs[map.triggerInput].getPolyVoltage(c), 0.1f, 1.f);
         bool triggered = (event == dsp::SchmittTrigger::TRIGGERED);
         bool gateHigh = gate.isHigh();
-        int mode = clamp((int)std::round(params[modeParams[s]].getValue()), 0, 2);
+        int mode = clamp((int)std::round(params[map.modeParam].getValue()), MODE_LOOP, MODE_GATE);
 
         // The shared traverse voltage pushes the two sides in opposite
         // directions, while each side gets its own random cycle-to-cycle
@@ -307,91 +376,7 @@ struct _SKITTER : Module {
 
         bool endOfRise = false;
         bool endOfFall = false;
-
-        if (mode == 0) {
-          // LOOP: free-running attack/decay cycles.
-          if (env.stage == STAGE_HOLD)
-            env.stage = STAGE_ATTACK;
-          if (triggered || env.stage == STAGE_IDLE) {
-            beginEnvelopeCycle(env, deviate);
-            env.stage = STAGE_ATTACK;
-          }
-          if (env.stage == STAGE_ATTACK) {
-            env.level += attackInc;
-            if (env.level >= 1.f) {
-              env.level = 1.f;
-              env.stage = STAGE_DECAY;
-              endOfRise = true;
-            }
-          } else if (env.stage == STAGE_DECAY) {
-            env.level -= decayInc;
-            if (env.level <= 0.f) {
-              env.level = 0.f;
-              endOfFall = true;
-              beginEnvelopeCycle(env, deviate);
-              env.stage = STAGE_ATTACK;
-            }
-          }
-        } else if (mode == 1) {
-          // TRIGGER: one-shot attack/decay, restarted by a rising edge.
-          if (env.stage == STAGE_HOLD)
-            env.stage = STAGE_DECAY;
-          if (triggered) {
-            beginEnvelopeCycle(env, deviate);
-            env.stage = STAGE_ATTACK;
-          }
-          if (env.stage == STAGE_ATTACK) {
-            env.level += attackInc;
-            if (env.level >= 1.f) {
-              env.level = 1.f;
-              env.stage = STAGE_DECAY;
-              endOfRise = true;
-            }
-          } else if (env.stage == STAGE_DECAY) {
-            env.level -= decayInc;
-            if (env.level <= 0.f) {
-              env.level = 0.f;
-              endOfFall = true;
-              env.stage = STAGE_IDLE;
-            }
-          } else {
-            env.level = 0.f;
-          }
-        } else {
-          // GATE: attack and hold at the top while high, decay when released.
-          if (triggered) {
-            beginEnvelopeCycle(env, deviate);
-            env.stage = STAGE_ATTACK;
-          }
-          if (gateHigh) {
-            if (env.stage == STAGE_IDLE) {
-              beginEnvelopeCycle(env, deviate);
-              env.stage = STAGE_ATTACK;
-            } else if (env.stage == STAGE_DECAY) {
-              env.stage = STAGE_ATTACK;
-            }
-          } else {
-            if (env.stage == STAGE_ATTACK || env.stage == STAGE_HOLD)
-              env.stage = STAGE_DECAY;
-          }
-          if (env.stage == STAGE_ATTACK) {
-            env.level += attackInc;
-            if (env.level >= 1.f) {
-              env.level = 1.f;
-              env.stage = gateHigh ? STAGE_HOLD : STAGE_DECAY;
-              endOfRise = true;
-            }
-          } else if (env.stage == STAGE_HOLD) {
-            env.level = 1.f;
-          } else if (env.stage == STAGE_DECAY) {
-            env.level -= decayInc;
-            if (env.level <= 0.f) {
-              env.level = 0.f;
-              endOfFall = true;
-              env.stage = STAGE_IDLE;
-            }
-          }
-        }
+        advanceEnvelope(env, mode, triggered, gateHigh, attackInc, decayInc, deviate, endOfRise, endOfFall);
 
         if (s == 0 && endOfRise)
           state.eorPulse.trigger(SKITTER_TRIGGER_SECONDS);
@@ -400,7 +385,7 @@ struct _SKITTER : Module {
 
         float amplitude = clamp(ampPos * slowLevel * env.levelJitter, 0.f, 1.f);
         float envelopeVoltage = env.level * amplitude * 10.f;
-        outputs[envOutputs[s]].setVoltage(envelopeVoltage, c);
+        outputs[map.envOutput].setVoltage(envelopeVoltage, c);
 
         maxLevel[s] = std::max(maxLevel[s], clamp(envelopeVoltage * 0.1f, 0.f, 1.f));
         deviateSum[s] += deviate;
@@ -427,6 +412,13 @@ struct _SKITTER : Module {
     lights[LED7].setSmoothBrightness(deviateSum[0] / nChannels, args.sampleTime);
     lights[LED8].setSmoothBrightness(deviateSum[1] / nChannels, args.sampleTime);
   }
+};
+
+const _SKITTER::SideMap _SKITTER::SIDE_MAP[SKITTER_SIDES] = {
+    {KNOB_ATTACK_L, KNOB_DECAY_L, KNOB_AMP_L, KNOB_DEVIATE_L, MODE1,
+     CV_TRIG1, CV_ATTACK_L, CV_DECAY_L, CV_AMP_L, CV_DEVIATE_L, OUT_ENV_L},
+    {KNOB_ATTACK_R, KNOB_DECAY_R, KNOB_AMP_R, KNOB_DEVIATE_R, MODE2,
+     CV_TRIG2, CV_ATTACK_R, CV_DECAY_R, CV_AMP_R, CV_DEVIATE_R, OUT_ENV_R},
 };
 
 struct _SKITTERWidget : ModuleWidget {

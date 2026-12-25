@@ -1,6 +1,5 @@
 /*
- * Grotto SOLEMN: Distortion/Grit + Bitcrusher/Sample-Rate Reducer
- *
+ * Grotto SOLEMN - distortion/grit + bitcrusher/sample-rate reducer.
  */
 #include "grotto_dsp.hpp"
 #include "plugin.hpp"
@@ -10,7 +9,6 @@ namespace {
 constexpr int SOLEMN_LANES = 2;
 constexpr int SOLEMN_LPF_SECTIONS = 2; // two biquads: 4-pole, 24 dB/octave
 
-constexpr float SOLEMN_TWO_PI = 6.28318530717958647692f;
 constexpr float SOLEMN_CONTROL_TIME = 0.005f; // parameter/CV smoothing, seconds
 constexpr float SOLEMN_DC_CUTOFF = 10.f;      // distortion DC blocker, Hz
 
@@ -92,30 +90,30 @@ struct _SOLEMN : Module {
   float gainSmooth[SOLEMN_LANES] = {};
   float distSmooth = 0.f;
   float dirtSmooth = 0.f;
-  float lowpassSampleRate = 0.f;
+  float sampleRate = 0.f;
 
   _SOLEMN() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configParam(KNOB_DIST, 0.f, 1.f, 0.3f, "Distortion/CLIP");
-    configParam(KNOB_DIRT, 0.f, 1.f, 0.15f, "Dirt/Grit/Nonlinearities");
-    configParam(KNOB_CRUSH_RATE, 0.f, 1.f, 0.25f, "Bitcrusher Rate Reduction");
-    configParam(KNOB_CRUSH_BITS, 0.f, 1.f, 0.4f, "Bitcrusher Bit Reduction");
+    configParam(KNOB_DIST, 0.f, 1.f, 0.3f, "Distortion/clip");
+    configParam(KNOB_DIRT, 0.f, 1.f, 0.15f, "Dirt/grit/nonlinearities");
+    configParam(KNOB_CRUSH_RATE, 0.f, 1.f, 0.25f, "Bitcrusher rate reduction");
+    configParam(KNOB_CRUSH_BITS, 0.f, 1.f, 0.4f, "Bitcrusher bit reduction");
     // 0-1 knob position, scaled to 0-10x in process().
-    configParam(KNOB_IN1_GAIN, 0.f, 1.f, 0.1f, "IN_DIST1 Gain, 0-10x");
-    configParam(KNOB_IN2_GAIN, 0.f, 1.f, 0.1f, "IN_DIST2 Gain, 0-10x");
+    configParam(KNOB_IN1_GAIN, 0.f, 1.f, 0.1f, "Distortion 1 gain (0-10x)");
+    configParam(KNOB_IN2_GAIN, 0.f, 1.f, 0.1f, "Distortion 2 gain (0-10x)");
 
-    configInput(IN_DIST1, "Audio in left");
-    configInput(IN_DIST2, "Audio in right");
-    configInput(IN_CRUSH1, "If nothing patched, copied from OUT_DIST1");
-    configInput(IN_CRUSH2, "If nothing patched, copied from OUT_DIST2");
+    configInput(IN_DIST1, "Audio in 1");
+    configInput(IN_DIST2, "Audio in 2");
+    configInput(IN_CRUSH1, "Bitcrusher input 1 (normalled from distortion 1)");
+    configInput(IN_CRUSH2, "Bitcrusher input 2 (normalled from distortion 2)");
     configInput(CV_CRUSH_RATE, "Bitcrusher rate CV (0-10 V adds full range)");
     configInput(CV_CRUSH_BITS, "Bitcrusher bit-depth CV (0-10 V adds full range)");
 
-    configOutput(OUT_DIST1, "CH1 Distortion");
-    configOutput(OUT_DIST2, "CH2 Distortion");
-    configOutput(OUT_CRUSH1, "CH1 Bitcrusher");
-    configOutput(OUT_CRUSH2, "CH2 Bitcrusher");
+    configOutput(OUT_DIST1, "Distortion 1");
+    configOutput(OUT_DIST2, "Distortion 2");
+    configOutput(OUT_CRUSH1, "Bitcrusher 1");
+    configOutput(OUT_CRUSH2, "Bitcrusher 2");
 
     configLight(LED1, "Distortion input level 1");
     configLight(LED2, "Distortion input level 2");
@@ -130,7 +128,8 @@ struct _SOLEMN : Module {
   }
 
   void resetState() {
-    lowpassSampleRate = 0.f; // rebuild the low-pass coefficients on next process()
+    distSmooth = params[KNOB_DIST].getValue();
+    dirtSmooth = params[KNOB_DIRT].getValue();
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
       gainSmooth[lane] = params[KNOB_IN1_GAIN + lane].getValue();
       prevDistChannels[lane] = 0;
@@ -138,28 +137,23 @@ struct _SOLEMN : Module {
       for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
         distState[lane][c] = SolemnDistChannel();
         crushState[lane][c] = SolemnCrushChannel();
-        distOut[lane][c] = 0.f;
-      }
-    }
-    distSmooth = params[KNOB_DIST].getValue();
-    dirtSmooth = params[KNOB_DIRT].getValue();
-    for (int lane = 0; lane < SOLEMN_LANES; lane++) {
-      for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
         crushState[lane][c].rateAmount = params[KNOB_CRUSH_RATE].getValue();
         crushState[lane][c].bitAmount = params[KNOB_CRUSH_BITS].getValue();
         crushState[lane][c].holdPhase = 1.f; // capture the first sample immediately
+        distOut[lane][c] = 0.f;
       }
     }
+    if (sampleRate > 0.f)
+      updateLowpass(sampleRate);
   }
 
-  void updateLowpass(float sampleRate) {
-    lowpassSampleRate = sampleRate;
-    const float cutoff = std::min(SOLEMN_LPF_CUTOFF, 0.45f * sampleRate);
+  void updateLowpass(float rate) {
+    const float cutoff = std::min(SOLEMN_LPF_CUTOFF, 0.45f * rate);
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
       for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
         for (int s = 0; s < SOLEMN_LPF_SECTIONS; s++) {
           dsp::BiquadFilter &filter = crushState[lane][c].lowpass[s];
-          filter.setParameters(dsp::BiquadFilter::LOWPASS, cutoff / sampleRate, SOLEMN_LPF_Q[s], 1.f);
+          filter.setParameters(dsp::BiquadFilter::LOWPASS, cutoff / rate, SOLEMN_LPF_Q[s], 1.f);
           filter.reset();
         }
       }
@@ -171,14 +165,17 @@ struct _SOLEMN : Module {
     resetState();
   }
 
+  void onSampleRateChange(const SampleRateChangeEvent &e) override {
+    Module::onSampleRateChange(e);
+    sampleRate = e.sampleRate;
+    updateLowpass(sampleRate);
+  }
+
   void process(const ProcessArgs &args) override {
     const float dt = args.sampleTime;
     const float sr = args.sampleRate;
     const float controlCoeff = 1.f - std::exp(-dt / SOLEMN_CONTROL_TIME);
-    const float dcCoeff = std::exp(-SOLEMN_TWO_PI * SOLEMN_DC_CUTOFF * dt);
-
-    if (sr != lowpassSampleRate)
-      updateLowpass(sr);
+    const float dcCoeff = std::exp(-grotto::TWO_PI * SOLEMN_DC_CUTOFF * dt);
 
     // Shared distortion controls, smoothed at audio rate to avoid zipper noise.
     distSmooth = solemnSmooth(distSmooth, params[KNOB_DIST].getValue(), controlCoeff);
@@ -191,7 +188,7 @@ struct _SOLEMN : Module {
     const float biasTanh = std::tanh(bias);
     const float deadzone = 0.15f * dirt;
     const float quantLevels = dsp::exp2_taylor5(16.f - 12.f * dirt);
-    // Quantisation step range for the bitcrusher's 16-to-2-bit control.
+    // Quantization step range for the bitcrusher's 16-to-2-bit control.
     const float minBitStep = 10.f / dsp::exp2_taylor5(SOLEMN_MAX_BITS);
     const float maxBitStep = 10.f / dsp::exp2_taylor5(SOLEMN_MIN_BITS);
 
@@ -201,7 +198,6 @@ struct _SOLEMN : Module {
     float crushClock = 0.f;
     float clipAmount = 0.f;
 
-    // --- Distortion section -------------------------------------------------
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
       const int inIdx = IN_DIST1 + lane;
       const int outIdx = OUT_DIST1 + lane;
@@ -223,7 +219,7 @@ struct _SOLEMN : Module {
         const float x = in * gain;
         inputPeak[lane] = std::max(inputPeak[lane], std::fabs(x));
 
-        // CLIP: tanh drive in a normalised (±1 = ±5 V) domain, then mix dry.
+        // CLIP: tanh drive in a normalized (+/-1 = +/-5 V) domain, then mix dry.
         const float clipped = std::tanh(x * drive * 0.2f) * 5.f;
         const float y = x + dist * (clipped - x);
 
@@ -252,13 +248,12 @@ struct _SOLEMN : Module {
       outputs[outIdx].setChannels(channels);
     }
 
-    // --- Bitcrusher section -------------------------------------------------
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
       const int inIdx = IN_CRUSH1 + lane;
       const int outIdx = OUT_CRUSH1 + lane;
       const bool connected = inputs[inIdx].isConnected();
 
-      // Unpatched bitcrusher inputs are normaled from the distortion outputs.
+      // Unpatched bitcrusher inputs are normalled from the distortion outputs.
       int channels = connected ? inputs[inIdx].getChannels() : inputs[IN_DIST1 + lane].getChannels();
       channels = clamp(channels, 1, PORT_MAX_CHANNELS);
 
@@ -266,12 +261,9 @@ struct _SOLEMN : Module {
         crushState[lane][c] = crushState[lane][0];
       prevCrushChannels[lane] = channels;
 
-      const bool rateCvConnected = inputs[CV_CRUSH_RATE].isConnected();
-      const bool bitCvConnected = inputs[CV_CRUSH_BITS].isConnected();
-
       for (int c = 0; c < channels; c++) {
-        const float cvRate = rateCvConnected ? inputs[CV_CRUSH_RATE].getPolyVoltage(c) : 0.f;
-        const float cvBits = bitCvConnected ? inputs[CV_CRUSH_BITS].getPolyVoltage(c) : 0.f;
+        const float cvRate = inputs[CV_CRUSH_RATE].getPolyVoltage(c);
+        const float cvBits = inputs[CV_CRUSH_BITS].getPolyVoltage(c);
         const float rateTarget = clamp(params[KNOB_CRUSH_RATE].getValue() + cvRate * 0.1f, 0.f, 1.f);
         const float bitTarget = clamp(params[KNOB_CRUSH_BITS].getValue() + cvBits * 0.1f, 0.f, 1.f);
 
@@ -290,7 +282,7 @@ struct _SOLEMN : Module {
           crushClock = 1.f;
         }
 
-        // Quantise the held sample. A ±5 V signal spans the 16-bit range.
+        // Quantize the held sample. A +/-5 V signal spans the 16-bit range.
         // A linear-in-bits map spends most of the knob in the practically
         // clean 16-10 bit range, so the step grows with amount squared:
         // 25% is about 6 bits, 50% about 4 bits, 75% about 2.8 bits.
@@ -307,7 +299,6 @@ struct _SOLEMN : Module {
       outputs[outIdx].setChannels(channels);
     }
 
-    // --- Lights -------------------------------------------------------------
     // LED1/2: distortion input (post gain), LED3/5: distortion output,
     // LED4: distortion coloration, LED6/8: bitcrusher output, LED7: crush clock.
     lights[LED1].setSmoothBrightness(clamp(inputPeak[0] * 0.2f, 0.f, 1.f), dt);

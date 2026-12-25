@@ -1,5 +1,5 @@
 /*
- * A fairly simple low-pass gate
+ * Grotto CRICKET - dual low-pass gate.
  */
 #include "grotto_dsp.hpp"
 #include "plugin.hpp"
@@ -65,6 +65,18 @@ struct _CRICKET : Module {
     configLight(LED2, "Decay Envelope");
     configLight(LED3, "Signal");
     configLight(LED4, "Decay Envelope");
+  }
+
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
+    for (int s = 0; s < NUM_SECTIONS; s++) {
+      prevChannels[s] = 0;
+      for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
+        envelope[s][c] = 0.f;
+        filter[s][c].reset();
+        bangTrigger[s][c].reset();
+      }
+    }
   }
 
   void process(const ProcessArgs &args) override {

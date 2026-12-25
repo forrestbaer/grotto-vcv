@@ -9,44 +9,44 @@
 
 namespace {
 
-constexpr int LANE_COUNT = 3;
-constexpr int TAP_COUNT = 3;
-constexpr int MAX_SAMPLE_RATE = 192000;
-constexpr float MAX_DELAY_SECONDS = 2.f;
-constexpr int MAX_DELAY_SAMPLES = (int)(MAX_SAMPLE_RATE * MAX_DELAY_SECONDS) + 4;
-constexpr float MIN_TAP_SECONDS = 0.005f;
-constexpr float MAX_TAP_SECONDS = 1.f;
-const grotto::ExponentialRange TAP_TIME_RANGE(MIN_TAP_SECONDS, MAX_TAP_SECONDS);
-constexpr float MIN_LOWPASS_HZ = 80.f;
-constexpr float MAX_LOWPASS_HZ = 12000.f;
-const grotto::ExponentialRange LOWPASS_RANGE(MIN_LOWPASS_HZ, MAX_LOWPASS_HZ);
-constexpr float MIN_HIGHPASS_HZ = 20.f;
-constexpr float MAX_HIGHPASS_HZ = 8000.f;
-const grotto::ExponentialRange HIGHPASS_RANGE(MIN_HIGHPASS_HZ, MAX_HIGHPASS_HZ);
-constexpr float MIN_RESONANCE = 0.1f;
-constexpr float MAX_RESONANCE = 1.6f;
-constexpr float TILT_OCTAVES = 2.25f;
-constexpr float MAX_FEEDBACK = 1.5f;
-constexpr float CONTROL_SMOOTH_SECONDS = 0.005f;
-constexpr float TIME_SMOOTH_SECONDS = 0.020f;
-constexpr float TAP_GAIN[TAP_COUNT] = {0.5f, 0.3f, 0.2f};
-constexpr float DEFAULT_TAP_SECONDS[TAP_COUNT] = {0.08f, 0.16f, 0.32f};
+constexpr int SMOKE_LANE_COUNT = 3;
+constexpr int SMOKE_TAP_COUNT = 3;
+constexpr int SMOKE_MAX_SAMPLE_RATE = 192000;
+constexpr float SMOKE_MAX_DELAY_SECONDS = 2.f;
+constexpr int SMOKE_MAX_DELAY_SAMPLES = (int)(SMOKE_MAX_SAMPLE_RATE * SMOKE_MAX_DELAY_SECONDS) + 4;
+constexpr float SMOKE_MIN_TAP_SECONDS = 0.005f;
+constexpr float SMOKE_MAX_TAP_SECONDS = 1.f;
+const grotto::ExponentialRange SMOKE_TAP_TIME_RANGE(SMOKE_MIN_TAP_SECONDS, SMOKE_MAX_TAP_SECONDS);
+constexpr float SMOKE_MIN_LOWPASS_HZ = 80.f;
+constexpr float SMOKE_MAX_LOWPASS_HZ = 12000.f;
+const grotto::ExponentialRange SMOKE_LOWPASS_RANGE(SMOKE_MIN_LOWPASS_HZ, SMOKE_MAX_LOWPASS_HZ);
+constexpr float SMOKE_MIN_HIGHPASS_HZ = 20.f;
+constexpr float SMOKE_MAX_HIGHPASS_HZ = 8000.f;
+const grotto::ExponentialRange SMOKE_HIGHPASS_RANGE(SMOKE_MIN_HIGHPASS_HZ, SMOKE_MAX_HIGHPASS_HZ);
+constexpr float SMOKE_MIN_RESONANCE = 0.1f;
+constexpr float SMOKE_MAX_RESONANCE = 1.6f;
+constexpr float SMOKE_TILT_OCTAVES = 2.25f;
+constexpr float SMOKE_MAX_FEEDBACK = 1.5f;
+constexpr float SMOKE_CONTROL_SMOOTH_SECONDS = 0.005f;
+constexpr float SMOKE_TIME_SMOOTH_SECONDS = 0.020f;
+constexpr float SMOKE_TAP_GAIN[SMOKE_TAP_COUNT] = {0.5f, 0.3f, 0.2f};
+constexpr float SMOKE_DEFAULT_TAP_SECONDS[SMOKE_TAP_COUNT] = {0.08f, 0.16f, 0.32f};
 
-struct TapFilter {
+struct SmokeTapFilter {
   dsp::BiquadFilter highpass;
   dsp::BiquadFilter lowpass;
 };
 
-struct LaneState {
+struct SmokeLaneState {
   std::vector<float> buffer;
   int writeIndex;
   float feedbackSignal;
-  TapFilter filters[TAP_COUNT];
+  SmokeTapFilter filters[SMOKE_TAP_COUNT];
 
-  LaneState() : buffer(MAX_DELAY_SAMPLES, 0.f), writeIndex(0), feedbackSignal(0.f) {}
+  SmokeLaneState() : buffer(SMOKE_MAX_DELAY_SAMPLES, 0.f), writeIndex(0), feedbackSignal(0.f) {}
 };
 
-inline float readTap(const std::vector<float> &buffer, int writeIndex, float delaySamples) {
+inline float smokeReadTap(const std::vector<float> &buffer, int writeIndex, float delaySamples) {
   const int size = (int)buffer.size();
   float position = (float)writeIndex - delaySamples;
   if (position < 0.f)
@@ -115,44 +115,44 @@ struct _SMOKE : Module {
     LIGHTS_LEN
   };
 
-  LaneState lanes[LANE_COUNT];
+  SmokeLaneState lanes[SMOKE_LANE_COUNT];
   dsp::ExponentialFilter lpCutoffSmoother;
   dsp::ExponentialFilter hpCutoffSmoother;
   dsp::ExponentialFilter resonanceSmoother;
   dsp::ExponentialFilter tiltSmoother;
   dsp::ExponentialFilter timeScaleSmoother;
-  dsp::ExponentialFilter feedbackSmoothers[LANE_COUNT];
-  dsp::ExponentialFilter tapTimeSmoothers[LANE_COUNT][TAP_COUNT];
+  dsp::ExponentialFilter feedbackSmoothers[SMOKE_LANE_COUNT];
+  dsp::ExponentialFilter tapTimeSmoothers[SMOKE_LANE_COUNT][SMOKE_TAP_COUNT];
   bool snapSmoothers = true;
 
   _SMOKE() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    lpCutoffSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
-    hpCutoffSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
-    resonanceSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
-    tiltSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
-    timeScaleSmoother.setLambda(1.f / TIME_SMOOTH_SECONDS);
-    for (int lane = 0; lane < LANE_COUNT; lane++) {
-      feedbackSmoothers[lane].setLambda(1.f / CONTROL_SMOOTH_SECONDS);
-      for (int tap = 0; tap < TAP_COUNT; tap++)
-        tapTimeSmoothers[lane][tap].setLambda(1.f / TIME_SMOOTH_SECONDS);
+    lpCutoffSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+    hpCutoffSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+    resonanceSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+    tiltSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+    timeScaleSmoother.setLambda(1.f / SMOKE_TIME_SMOOTH_SECONDS);
+    for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
+      feedbackSmoothers[lane].setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+      for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++)
+        tapTimeSmoothers[lane][tap].setLambda(1.f / SMOKE_TIME_SMOOTH_SECONDS);
     }
 
-    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff", " Hz", LOWPASS_RANGE.ratio(), MIN_LOWPASS_HZ);
-    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff", " Hz", HIGHPASS_RANGE.ratio(), MIN_HIGHPASS_HZ);
-    configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance", " Q", 0.f, MAX_RESONANCE - MIN_RESONANCE, MIN_RESONANCE);
-    configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt", " oct", 0.f, TILT_OCTAVES);
+    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff", " Hz", SMOKE_LOWPASS_RANGE.ratio(), SMOKE_MIN_LOWPASS_HZ);
+    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff", " Hz", SMOKE_HIGHPASS_RANGE.ratio(), SMOKE_MIN_HIGHPASS_HZ);
+    configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance", " Q", 0.f, SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE, SMOKE_MIN_RESONANCE);
+    configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt", " oct", 0.f, SMOKE_TILT_OCTAVES);
     configParam(TIME_SCALE, -1.f, 1.f, 0.f, "Tap time scale", "x", 2.f, 1.f);
-    configParam(FEEDBACK_A, 0.f, 1.f, 0.f, "A feedback", "", 0.f, MAX_FEEDBACK);
-    configParam(FEEDBACK_B, 0.f, 1.f, 0.f, "B feedback", "", 0.f, MAX_FEEDBACK);
-    configParam(FEEDBACK_C, 0.f, 1.f, 0.f, "C feedback", "", 0.f, MAX_FEEDBACK);
+    configParam(FEEDBACK_A, 0.f, 1.f, 0.f, "A feedback", "", 0.f, SMOKE_MAX_FEEDBACK);
+    configParam(FEEDBACK_B, 0.f, 1.f, 0.f, "B feedback", "", 0.f, SMOKE_MAX_FEEDBACK);
+    configParam(FEEDBACK_C, 0.f, 1.f, 0.f, "C feedback", "", 0.f, SMOKE_MAX_FEEDBACK);
 
-    const char *laneNames[LANE_COUNT] = {"A", "B", "C"};
-    for (int lane = 0; lane < LANE_COUNT; lane++) {
-      for (int tap = 0; tap < TAP_COUNT; tap++) {
-        const float defaultValue = TAP_TIME_RANGE.position(DEFAULT_TAP_SECONDS[tap]);
-        configParam(TAP_A_1 + lane * TAP_COUNT + tap, 0.f, 1.f, defaultValue,
+    const char *laneNames[SMOKE_LANE_COUNT] = {"A", "B", "C"};
+    for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
+      for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
+        const float defaultValue = SMOKE_TAP_TIME_RANGE.position(SMOKE_DEFAULT_TAP_SECONDS[tap]);
+        configParam(TAP_A_1 + lane * SMOKE_TAP_COUNT + tap, 0.f, 1.f, defaultValue,
                     string::f("%s tap %d time", laneNames[lane], tap + 1));
       }
     }
@@ -186,13 +186,14 @@ struct _SMOKE : Module {
     configLight(FEEDBACK_C_LIGHT, "C feedback");
   }
 
-  void onReset() override {
-    for (int lane = 0; lane < LANE_COUNT; lane++) {
-      LaneState &state = lanes[lane];
+  void onReset(const ResetEvent &e) override {
+    Module::onReset(e);
+    for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
+      SmokeLaneState &state = lanes[lane];
       std::fill(state.buffer.begin(), state.buffer.end(), 0.f);
       state.writeIndex = 0;
       state.feedbackSignal = 0.f;
-      for (int tap = 0; tap < TAP_COUNT; tap++) {
+      for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
         state.filters[tap].highpass.reset();
         state.filters[tap].lowpass.reset();
       }
@@ -203,11 +204,14 @@ struct _SMOKE : Module {
   void onRandomize(const RandomizeEvent &e) override {
     for (int param = TAP_A_1; param <= TAP_C_3; param++)
       params[param].setValue(random::uniform());
+    params[FEEDBACK_A].setValue(random::uniform());
+    params[FEEDBACK_B].setValue(random::uniform());
+    params[FEEDBACK_C].setValue(random::uniform());
   }
 
   void process(const ProcessArgs &args) override {
     const float sampleRate = args.sampleRate;
-    const float maxCutoff = std::min(MAX_LOWPASS_HZ, 0.45f * sampleRate);
+    const float maxCutoff = std::min(SMOKE_MAX_LOWPASS_HZ, 0.45f * sampleRate);
 
     if (snapSmoothers) {
       lpCutoffSmoother.out = params[LP_CUTOFF].getValue();
@@ -215,10 +219,10 @@ struct _SMOKE : Module {
       resonanceSmoother.out = params[RESONANCE].getValue();
       tiltSmoother.out = params[TAP_TILT].getValue();
       timeScaleSmoother.out = params[TIME_SCALE].getValue();
-      for (int lane = 0; lane < LANE_COUNT; lane++) {
+      for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
         feedbackSmoothers[lane].out = params[FEEDBACK_A + lane].getValue();
-        for (int tap = 0; tap < TAP_COUNT; tap++)
-          tapTimeSmoothers[lane][tap].out = params[TAP_A_1 + lane * TAP_COUNT + tap].getValue();
+        for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++)
+          tapTimeSmoothers[lane][tap].out = params[TAP_A_1 + lane * SMOKE_TAP_COUNT + tap].getValue();
       }
       snapSmoothers = false;
     }
@@ -235,40 +239,40 @@ struct _SMOKE : Module {
     const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * 0.2f, -1.f, 1.f);
     const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * 0.2f, -1.f, 1.f);
 
-    const float lpBase = LOWPASS_RANGE.map(lpPosition);
-    const float hpBase = HIGHPASS_RANGE.map(hpPosition);
-    const float resonance = MIN_RESONANCE + (MAX_RESONANCE - MIN_RESONANCE) * resonancePosition;
+    const float lpBase = SMOKE_LOWPASS_RANGE.map(lpPosition);
+    const float hpBase = SMOKE_HIGHPASS_RANGE.map(hpPosition);
+    const float resonance = SMOKE_MIN_RESONANCE + (SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE) * resonancePosition;
     const float timeScale = dsp::exp2_taylor5(timePosition);
 
-    for (int lane = 0; lane < LANE_COUNT; lane++) {
-      LaneState &state = lanes[lane];
+    for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
+      SmokeLaneState &state = lanes[lane];
 
       const float feedbackKnob = feedbackSmoothers[lane].process(args.sampleTime, params[FEEDBACK_A + lane].getValue());
       const float feedback = clamp(feedbackKnob + inputs[FEEDBACK_A_CV + lane].getVoltage() * 0.2f, 0.f, 1.f);
-      const float feedbackGain = MAX_FEEDBACK * feedback;
+      const float feedbackGain = SMOKE_MAX_FEEDBACK * feedback;
       const float input = inputs[IN_A + lane].getVoltage();
 
       const int writeIndex = state.writeIndex;
       state.buffer[writeIndex] = input + state.feedbackSignal;
 
       float output = 0.f;
-      for (int tap = 0; tap < TAP_COUNT; tap++) {
-        const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_A_1 + lane * TAP_COUNT + tap].getValue());
-        const float tapSeconds = TAP_TIME_RANGE.map(timeKnobForTap);
-        float delaySamples = clamp(tapSeconds * timeScale, MIN_TAP_SECONDS * 0.5f, MAX_DELAY_SECONDS) * sampleRate;
+      for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
+        const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_A_1 + lane * SMOKE_TAP_COUNT + tap].getValue());
+        const float tapSeconds = SMOKE_TAP_TIME_RANGE.map(timeKnobForTap);
+        float delaySamples = clamp(tapSeconds * timeScale, SMOKE_MIN_TAP_SECONDS * 0.5f, SMOKE_MAX_DELAY_SECONDS) * sampleRate;
         delaySamples = clamp(delaySamples, 1.f, (float)state.buffer.size() - 2.f);
 
-        const float sample = readTap(state.buffer, writeIndex, delaySamples);
-        const float octaveShift = tilt * TILT_OCTAVES * (float)(tap - 1);
+        const float sample = smokeReadTap(state.buffer, writeIndex, delaySamples);
+        const float octaveShift = tilt * SMOKE_TILT_OCTAVES * (float)(tap - 1);
         const float filterShift = dsp::exp2_taylor5(octaveShift);
-        const float lowpassCutoff = clamp(lpBase * filterShift, MIN_LOWPASS_HZ, maxCutoff);
-        const float highpassCutoff = clamp(hpBase * filterShift, MIN_HIGHPASS_HZ, std::min(MAX_HIGHPASS_HZ, lowpassCutoff));
+        const float lowpassCutoff = clamp(lpBase * filterShift, SMOKE_MIN_LOWPASS_HZ, maxCutoff);
+        const float highpassCutoff = clamp(hpBase * filterShift, SMOKE_MIN_HIGHPASS_HZ, std::min(SMOKE_MAX_HIGHPASS_HZ, lowpassCutoff));
 
-        TapFilter &filter = state.filters[tap];
+        SmokeTapFilter &filter = state.filters[tap];
         filter.highpass.setParameters(dsp::BiquadFilter::HIGHPASS, highpassCutoff / sampleRate, resonance, 1.f);
         const float highpassed = filter.highpass.process(sample);
         filter.lowpass.setParameters(dsp::BiquadFilter::LOWPASS, lowpassCutoff / sampleRate, resonance, 1.f);
-        output += filter.lowpass.process(highpassed) * TAP_GAIN[tap];
+        output += filter.lowpass.process(highpassed) * SMOKE_TAP_GAIN[tap];
       }
 
       state.writeIndex = writeIndex + 1 == (int)state.buffer.size() ? 0 : writeIndex + 1;

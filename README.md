@@ -1,15 +1,17 @@
-# WORK IN PROGRESS
+# Grotto
 
-# GROTTO
+VCV Rack modules.
 
-## VCV Rack Modules
-
-!! all just mocked up for now, development ongoing !!
-
-- CAIRN - 3hp, Polyphonic 8-Stage Shift Register with Stepped Output
-- CRICKET - 8hp, Fairly straightforward Low-pass gate
-- GLYPH - 4hp, 3x 1->2 Switches with normalization
-- RIPPLE - 3hp, Tap-tempo/clock sync sine LFOs with phase offset
-- LICHEN - 12hp?, Amorphous signal shaping and logic tools
-- BASIN - 24hp?, Quad triangle oscillator, oroborous like + wavefolding.
-
+```
+BASIN    22hp  Quad triangle VCO/LFO with wavefolder
+CAIRN    3hp   8-stage shift register
+CRICKET  8hp   Dual low-pass gate
+DRIPS    10hp  Probabilistic clock divider
+FALLS    26hp  Three modal percussion voices
+GLYPH    4hp   Three 1-to-2 switches
+LICHEN   10hp  Macro waveshaper and logic
+RIPPLE   3hp   Tap-tempo quad sine LFO
+SKITTER  20hp  Dual semi-random envelope generator
+SMOKE    12hp  Three multi-tap delays
+SOLEMN   12hp  Two-channel distortion and bitcrusher
+```

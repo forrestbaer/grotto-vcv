@@ -17,7 +17,9 @@ constexpr float MIN_TAP_SECONDS = 0.005f;
 constexpr float MAX_TAP_SECONDS = 1.f;
 constexpr float TAP_TIME_OCTAVES = 7.643856f;
 constexpr float TILT_OCTAVES = 1.5f;
-constexpr float MAX_FEEDBACK = 0.95f;
+constexpr float MAX_FEEDBACK = 1.01f;
+constexpr float CONTROL_SMOOTH_SECONDS = 0.005f;
+constexpr float TIME_SMOOTH_SECONDS = 0.020f;
 constexpr float TAP_GAIN[TAP_COUNT] = {0.5f, 0.3f, 0.2f};
 constexpr float DEFAULT_TAP_SECONDS[TAP_COUNT] = {0.08f, 0.16f, 0.32f};
 
@@ -118,9 +120,28 @@ struct _SMOKE : Module {
   };
 
   LaneState lanes[LANE_COUNT];
+  dsp::ExponentialFilter lpCutoffSmoother;
+  dsp::ExponentialFilter hpCutoffSmoother;
+  dsp::ExponentialFilter resonanceSmoother;
+  dsp::ExponentialFilter tiltSmoother;
+  dsp::ExponentialFilter timeScaleSmoother;
+  dsp::ExponentialFilter feedbackSmoothers[LANE_COUNT];
+  dsp::ExponentialFilter tapTimeSmoothers[LANE_COUNT][TAP_COUNT];
+  bool snapSmoothers = true;
 
   _SMOKE() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+
+    lpCutoffSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
+    hpCutoffSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
+    resonanceSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
+    tiltSmoother.setLambda(1.f / CONTROL_SMOOTH_SECONDS);
+    timeScaleSmoother.setLambda(1.f / TIME_SMOOTH_SECONDS);
+    for (int lane = 0; lane < LANE_COUNT; lane++) {
+      feedbackSmoothers[lane].setLambda(1.f / CONTROL_SMOOTH_SECONDS);
+      for (int tap = 0; tap < TAP_COUNT; tap++)
+        tapTimeSmoothers[lane][tap].setLambda(1.f / TIME_SMOOTH_SECONDS);
+    }
 
     configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff");
     configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff");
@@ -180,17 +201,38 @@ struct _SMOKE : Module {
         state.filters[tap].lowpass.reset();
       }
     }
+    snapSmoothers = true;
   }
 
   void process(const ProcessArgs &args) override {
     const float sampleRate = args.sampleRate;
     const float maxCutoff = 0.45f * sampleRate;
 
-    const float lpPosition = clamp(params[LP_CUTOFF].getValue() + inputs[LP_CV].getVoltage() * 0.2f, 0.f, 1.f);
-    const float hpPosition = clamp(params[HP_CUTOFF].getValue() + inputs[HP_CV].getVoltage() * 0.2f, 0.f, 1.f);
-    const float resonancePosition = clamp(params[RESONANCE].getValue() + inputs[RESONANCE_CV].getVoltage() * 0.2f, 0.f, 1.f);
-    const float tilt = clamp(params[TAP_TILT].getValue() + inputs[TILT_CV].getVoltage() * 0.2f, -1.f, 1.f);
-    const float timePosition = clamp(params[TIME_SCALE].getValue() + inputs[TIME_CV].getVoltage() * 0.2f, -1.f, 1.f);
+    if (snapSmoothers) {
+      lpCutoffSmoother.out = params[LP_CUTOFF].getValue();
+      hpCutoffSmoother.out = params[HP_CUTOFF].getValue();
+      resonanceSmoother.out = params[RESONANCE].getValue();
+      tiltSmoother.out = params[TAP_TILT].getValue();
+      timeScaleSmoother.out = params[TIME_SCALE].getValue();
+      for (int lane = 0; lane < LANE_COUNT; lane++) {
+        feedbackSmoothers[lane].out = params[FEEDBACK_A + lane].getValue();
+        for (int tap = 0; tap < TAP_COUNT; tap++)
+          tapTimeSmoothers[lane][tap].out = params[TAP_A_1 + lane * TAP_COUNT + tap].getValue();
+      }
+      snapSmoothers = false;
+    }
+
+    const float lpKnob = lpCutoffSmoother.process(args.sampleTime, params[LP_CUTOFF].getValue());
+    const float hpKnob = hpCutoffSmoother.process(args.sampleTime, params[HP_CUTOFF].getValue());
+    const float resonanceKnob = resonanceSmoother.process(args.sampleTime, params[RESONANCE].getValue());
+    const float tiltKnob = tiltSmoother.process(args.sampleTime, params[TAP_TILT].getValue());
+    const float timeScaleKnob = timeScaleSmoother.process(args.sampleTime, params[TIME_SCALE].getValue());
+
+    const float lpPosition = clamp(lpKnob + inputs[LP_CV].getVoltage() * 0.2f, 0.f, 1.f);
+    const float hpPosition = clamp(hpKnob + inputs[HP_CV].getVoltage() * 0.2f, 0.f, 1.f);
+    const float resonancePosition = clamp(resonanceKnob + inputs[RESONANCE_CV].getVoltage() * 0.2f, 0.f, 1.f);
+    const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * 0.2f, -1.f, 1.f);
+    const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * 0.2f, -1.f, 1.f);
 
     const float lpBase = 30.f * dsp::exp2_taylor5(lpPosition * 9.4f);
     const float hpBase = 20.f * dsp::exp2_taylor5(hpPosition * 8.f);
@@ -200,7 +242,8 @@ struct _SMOKE : Module {
     for (int lane = 0; lane < LANE_COUNT; lane++) {
       LaneState &state = lanes[lane];
 
-      const float feedback = clamp(params[FEEDBACK_A + lane].getValue() + inputs[FEEDBACK_A_CV + lane].getVoltage() * 0.2f, 0.f, 1.f);
+      const float feedbackKnob = feedbackSmoothers[lane].process(args.sampleTime, params[FEEDBACK_A + lane].getValue());
+      const float feedback = clamp(feedbackKnob + inputs[FEEDBACK_A_CV + lane].getVoltage() * 0.2f, 0.f, 1.f);
       const float feedbackGain = MAX_FEEDBACK * feedback;
       const float input = inputs[IN_A + lane].getVoltage();
 
@@ -209,8 +252,8 @@ struct _SMOKE : Module {
 
       float output = 0.f;
       for (int tap = 0; tap < TAP_COUNT; tap++) {
-        const float timePositionForTap = params[TAP_A_1 + lane * TAP_COUNT + tap].getValue();
-        const float tapSeconds = MIN_TAP_SECONDS * dsp::exp2_taylor5(timePositionForTap * TAP_TIME_OCTAVES);
+        const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_A_1 + lane * TAP_COUNT + tap].getValue());
+        const float tapSeconds = MIN_TAP_SECONDS * dsp::exp2_taylor5(timeKnobForTap * TAP_TIME_OCTAVES);
         float delaySamples = clamp(tapSeconds * timeScale, MIN_TAP_SECONDS * 0.5f, MAX_DELAY_SECONDS) * sampleRate;
         delaySamples = clamp(delaySamples, 1.f, (float)state.buffer.size() - 2.f);
 

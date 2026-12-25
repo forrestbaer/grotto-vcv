@@ -199,6 +199,9 @@ struct _SOLEMN : Module {
     const float biasTanh = std::tanh(bias);
     const float deadzone = 0.15f * dirt;
     const float quantLevels = dsp::exp2_taylor5(16.f - 12.f * dirt);
+    // Quantisation step range for the bitcrusher's 16-to-2-bit control.
+    const float minBitStep = 10.f / dsp::exp2_taylor5(SOLEMN_MAX_BITS);
+    const float maxBitStep = 10.f / dsp::exp2_taylor5(SOLEMN_MIN_BITS);
 
     float inputPeak[SOLEMN_LANES] = {};
     float distPeak[SOLEMN_LANES] = {};
@@ -296,9 +299,10 @@ struct _SOLEMN : Module {
         }
 
         // Quantise the held sample. A ±5 V signal spans the 16-bit range.
-        const float bitDepth = SOLEMN_MAX_BITS - (SOLEMN_MAX_BITS - SOLEMN_MIN_BITS) * cs.bitAmount;
-        const float levels = dsp::exp2_taylor5(bitDepth);
-        const float step = 10.f / levels;
+        // A linear-in-bits map spends most of the knob in the practically
+        // clean 16-10 bit range, so the step grows with amount squared:
+        // 25% is about 6 bits, 50% about 4 bits, 75% about 2.8 bits.
+        const float step = minBitStep + (maxBitStep - minBitStep) * cs.bitAmount * cs.bitAmount;
         float out = std::round(cs.held / step) * step;
 
         // Fixed 4-pole Butterworth low-pass at 8 kHz, just before the output.

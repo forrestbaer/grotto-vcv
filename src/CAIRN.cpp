@@ -117,7 +117,7 @@ struct _CAIRNWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::CLOCK));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::CLOCK));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 81.7), module, _CAIRN::DATA));
 
     /* OUTPUTS */
@@ -129,7 +129,7 @@ struct _CAIRNWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 288.8), module, _CAIRN::OUT6));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 312.5), module, _CAIRN::OUT7));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 336.2), module, _CAIRN::OUT8));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::STEPPED));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::STEPPED));
 
     /* LEDS */
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 185.2), module, _CAIRN::LED1));

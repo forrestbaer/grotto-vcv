@@ -485,9 +485,9 @@ struct _FALLSWidget : ModuleWidget {
     addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::KNOB3_4));
     addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::KNOB3_5));
 
-    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(Vec(100, 70), module, _FALLS::TRIG_PARAM1, _FALLS::LED1_1));
-    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(Vec(100, 170), module, _FALLS::TRIG_PARAM2, _FALLS::LED2_1));
-    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(Vec(100, 270), module, _FALLS::TRIG_PARAM3, _FALLS::LED3_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(100, 70), module, _FALLS::TRIG_PARAM1, _FALLS::LED1_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(100, 170), module, _FALLS::TRIG_PARAM2, _FALLS::LED2_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(100, 270), module, _FALLS::TRIG_PARAM3, _FALLS::LED3_1));
 
     /* SWITCHES */
     addParam(createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));

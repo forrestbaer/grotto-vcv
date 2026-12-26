@@ -7,6 +7,12 @@
 #include "plugin.hpp"
 
 struct _GLYPH : Module {
+  enum Params {
+    TRIG_BTN1,
+    TRIG_BTN2,
+    TRIG_BTN3,
+    PARAMS_LEN
+  };
   enum Inputs {
     IN1,
     TRIG1,
@@ -43,11 +49,16 @@ struct _GLYPH : Module {
   // false selects A, true selects B.
   uint8_t state[NUM_SECTIONS][PORT_MAX_CHANNELS] = {};
   dsp::SchmittTrigger trigger[NUM_SECTIONS][PORT_MAX_CHANNELS];
+  dsp::SchmittTrigger buttonTrigger[NUM_SECTIONS];
   dsp::PulseGenerator triggerPulse[NUM_SECTIONS];
   int prevChannels[NUM_SECTIONS] = {};
 
   _GLYPH() {
-    config(0, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+    config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+
+    configButton(TRIG_BTN1, "Manual Switch");
+    configButton(TRIG_BTN2, "Manual Switch");
+    configButton(TRIG_BTN3, "Manual Switch");
 
     configInput(IN1, "Source 1");
     configInput(TRIG1, "Switch 1");
@@ -79,6 +90,7 @@ struct _GLYPH : Module {
     for (int s = 0; s < NUM_SECTIONS; s++) {
       prevChannels[s] = 0;
       triggerPulse[s].reset();
+      buttonTrigger[s].reset();
       for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
         state[s][c] = 0;
         trigger[s][c].reset();
@@ -113,8 +125,10 @@ struct _GLYPH : Module {
       prevChannels[s] = channels;
 
       bool triggered = false;
+      bool buttonTriggered = buttonTrigger[s].process(params[TRIG_BTN1 + s].getValue(), 0.1f, 0.5f);
       for (int c = 0; c < channels; c++) {
-        if (trigger[s][c].process(inputs[trigIdx].getPolyVoltage(c), 0.1f, 1.f)) {
+        bool inputTriggered = trigger[s][c].process(inputs[trigIdx].getPolyVoltage(c), 0.1f, 1.f);
+        if (inputTriggered || buttonTriggered) {
           state[s][c] ^= 1;
           triggered = true;
         }
@@ -155,6 +169,14 @@ struct _GLYPHWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
+    /* BUTTONS */
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(
+        Vec(15.3, 79.7), module, _GLYPH::TRIG_BTN1, _GLYPH::LED_TRIG1));
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(
+        Vec(15.3, 190), module, _GLYPH::TRIG_BTN2, _GLYPH::LED_TRIG2));
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(
+        Vec(15.3, 300.4), module, _GLYPH::TRIG_BTN3, _GLYPH::LED_TRIG3));
+
     /* INPUTS */
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(15.3, 52), module, _GLYPH::IN1));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(15.3, 107.3), module, _GLYPH::TRIG1));
@@ -172,13 +194,10 @@ struct _GLYPHWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(44.7, 328.1), module, _GLYPH::OUT3B));
 
     /* LEDS */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(15.3, 79.7), module, _GLYPH::LED_TRIG1));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 73), module, _GLYPH::LED_OUT1A));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 85), module, _GLYPH::LED_OUT1B));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(15.3, 190), module, _GLYPH::LED_TRIG2));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 183), module, _GLYPH::LED_OUT2A));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 195), module, _GLYPH::LED_OUT2B));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(15.3, 300.4), module, _GLYPH::LED_TRIG3));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 295), module, _GLYPH::LED_OUT3A));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(44.7, 308), module, _GLYPH::LED_OUT3B));
   }

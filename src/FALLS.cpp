@@ -232,7 +232,6 @@ struct _FALLS : Module {
     OUT4,
     OUT5,
     OUT6,
-    OUT7,
     OUTPUTS_LEN
   };
   enum Lights {
@@ -312,7 +311,6 @@ struct _FALLS : Module {
     configOutput(OUT4, "Mod Col A");
     configOutput(OUT5, "Mod Col B");
     configOutput(OUT6, "Mod Col C");
-    configOutput(OUT7, "Voice Mix");
 
     resetVoices();
   }
@@ -341,7 +339,6 @@ struct _FALLS : Module {
     for (int i = 0; i < OUTPUTS_LEN; i++)
       outputs[i].setChannels(1);
 
-    float mix = 0.f;
     float columnA = 0.f;
     float columnB = 0.f;
     float columnC = 0.f;
@@ -407,7 +404,6 @@ struct _FALLS : Module {
       const float filtered = voice.filter.process(rawOut * voice.attackGain);
       const float out = std::isfinite(filtered) ? 5.f * std::tanh(filtered * 0.2f) : 0.f;
       outputs[map.output].setVoltage(out);
-      mix += out;
 
       voice.amPhase += voice.amInc;
       if (voice.amPhase >= 1.f)
@@ -438,7 +434,6 @@ struct _FALLS : Module {
     outputs[OUT4].setVoltage(clamp(columnA * (10.f / 3.f), 0.f, 10.f));
     outputs[OUT5].setVoltage(clamp(columnB * (10.f / 3.f), 0.f, 10.f));
     outputs[OUT6].setVoltage(clamp(columnC * (10.f / 3.f), 0.f, 10.f));
-    outputs[OUT7].setVoltage(clamp(mix / 3.f, -10.f, 10.f));
   }
 };
 
@@ -485,9 +480,9 @@ struct _FALLSWidget : ModuleWidget {
     addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::KNOB3_4));
     addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::KNOB3_5));
 
-    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(100, 70), module, _FALLS::TRIG_PARAM1, _FALLS::LED1_1));
-    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(100, 170), module, _FALLS::TRIG_PARAM2, _FALLS::LED2_1));
-    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(100, 270), module, _FALLS::TRIG_PARAM3, _FALLS::LED3_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 70), module, _FALLS::TRIG_PARAM1, _FALLS::LED1_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 171.5), module, _FALLS::TRIG_PARAM2, _FALLS::LED2_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 273), module, _FALLS::TRIG_PARAM3, _FALLS::LED3_1));
 
     /* SWITCHES */
     addParam(createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));
@@ -521,7 +516,6 @@ struct _FALLSWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(181, 338.1), module, _FALLS::OUT4));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(236.4, 338.1), module, _FALLS::OUT5));
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(291.4, 338.1), module, _FALLS::OUT6));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 338.1), module, _FALLS::OUT7));
 
     /* LEDS */
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 113.8), module, _FALLS::LED1_2));

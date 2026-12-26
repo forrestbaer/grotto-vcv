@@ -3,85 +3,104 @@
  */
 #include "plugin.hpp"
 
+namespace {
+
+constexpr float LICHEN_TRIGGER_PULSE_SECONDS = 0.005f;
+
+} // namespace
+
 struct _LICHEN : Module {
+  // These IDs are persisted in saved Rack patches. Keep their numeric values
+  // stable.
   enum Params {
-    KNOBW,
-    KNOBZ,
-    KNOBY,
+    OMEGA,
+    ZETA,
+    MACRO,
     PARAMS_LEN
   };
   enum Inputs {
-    CVX,
-    CVY,
+    EXTERNAL_X_INPUT,
+    MACRO_CV_INPUT,
     INPUTS_LEN
   };
   enum Outputs {
-    OUT1,
-    OUT2,
-    OUT3,
-    OUT4,
-    OUT5,
-    OUT6,
-    OUT7,
-    OUT8,
-    OUT9,
-    OUT10,
+    FOLDED_RING_OUT,
+    PHASE_MOD_SINE_OUT,
+    FOLDED_QUADRATIC_OUT,
+    QUANTIZED_PRODUCT_OUT,
+    OMEGA_RATE_SINE_OUT,
+    OMEGA_GAIN_FOLD_OUT,
+    OMEGA_POWER_SHAPER_OUT,
+    XY_CROSSING_TRIGGER_OUT,
+    Z_PHASE_MOD_SINE_OUT,
+    Z_THRESHOLD_SQUARE_OUT,
     OUTPUTS_LEN
   };
   enum Lights {
-    LED1,
-    LED2,
-    LED3,
-    LED4,
-    LED5,
-    LED6,
-    LED7,
-    LED8,
-    LED9,
-    LED10,
-    LED11,
+    FOLDED_RING_LIGHT,
+    PHASE_MOD_SINE_LIGHT,
+    FOLDED_QUADRATIC_LIGHT,
+    QUANTIZED_PRODUCT_LIGHT,
+    OMEGA_RATE_SINE_LIGHT,
+    OMEGA_GAIN_FOLD_LIGHT,
+    OMEGA_POWER_SHAPER_LIGHT,
+    XY_CROSSING_TRIGGER_LIGHT,
+    Z_PHASE_MOD_SINE_LIGHT,
+    Z_THRESHOLD_SQUARE_LIGHT,
+    MACRO_CV_LIGHT,
     LIGHTS_LEN
   };
+
+  // The first ten lights mirror the ten outputs; the last shows Macro CV.
+  static_assert(LIGHTS_LEN == OUTPUTS_LEN + 1, "One output light per output plus Macro CV");
 
   _LICHEN() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    // KNOBW shapes outputs 5, 6, 7, 1 to PI
-    configParam(KNOBW, 1.f, 3.1415927f, 1.f, "Omega");
-    // KNOBZ shapes outputs 8, 9, 10, -5/5V
-    configParam(KNOBZ, -5.f, 5.f, 0.f, "Zeta");
-    // KNOBY is macro knob, -5/5V
-    configParam(KNOBY, -5.f, 5.f, 0.f, "Macro");
+    // Omega (1 to pi) controls the rate, gain, and exponent of outputs 5-7.
+    configParam(OMEGA, 1.f, 3.1415927f, 1.f, "Omega");
+    // Zeta is the -5 to +5 V threshold/phase control for outputs 8-10.
+    configParam(ZETA, -5.f, 5.f, 0.f, "Zeta");
+    // Macro sets Y for all outputs, with CV added below.
+    configParam(MACRO, -5.f, 5.f, 0.f, "Macro");
 
-    // CVX normalled to 1V when nothing plugged in
-    configInput(CVX, "External X");
-    // Added to Macro Knob -5/5V
-    configInput(CVY, "Macro CV");
+    // X is normalled to +1 V when nothing is plugged in.
+    configInput(EXTERNAL_X_INPUT, "External X");
+    // Adds to the Macro knob.
+    configInput(MACRO_CV_INPUT, "Macro CV");
 
     // Folded ring modulation: fold(3 * X * Y)
-    configOutput(OUT1, "Folded ring modulation");
+    configOutput(FOLDED_RING_OUT, "Folded ring modulation");
     // Phase-modulated sine: fold(10 * sin(X + Y))
-    configOutput(OUT2, "Phase-modulated sine");
+    configOutput(PHASE_MOD_SINE_OUT, "Phase-modulated sine");
     // Folded quadratic: fold(0.5 * X * Y^2)
-    configOutput(OUT3, "Folded quadratic");
+    configOutput(FOLDED_QUADRATIC_OUT, "Folded quadratic");
     // Quantized product: fold(floor(X * Y))
-    configOutput(OUT4, "Quantized product");
+    configOutput(QUANTIZED_PRODUCT_OUT, "Quantized product");
     // Omega-rate sine: fold(10 * sin(2 * W * X + Y))
-    configOutput(OUT5, "Omega-rate sine");
+    configOutput(OMEGA_RATE_SINE_OUT, "Omega-rate sine");
     // Omega-gain fold: fold(X * Y * W^2)
-    configOutput(OUT6, "Omega-gain fold");
+    configOutput(OMEGA_GAIN_FOLD_OUT, "Omega-gain fold");
     // Omega power shaper: fold(10 * sign(XY) * (|XY| / 5)^W)
-    configOutput(OUT7, "Omega power shaper");
+    configOutput(OMEGA_POWER_SHAPER_OUT, "Omega power shaper");
     // X * Y crossing Z trigger (5 ms)
-    configOutput(OUT8, "X*Y crossing trigger");
+    configOutput(XY_CROSSING_TRIGGER_OUT, "X*Y crossing trigger");
     // Z phase-modulated sine: fold(10 * sin(2 * X * Y + 2 * Z))
-    configOutput(OUT9, "Z phase-modulated sine");
+    configOutput(Z_PHASE_MOD_SINE_OUT, "Z phase-modulated sine");
     // Z threshold square: X * Y > Z ? 5V : -5V
-    configOutput(OUT10, "Z threshold square");
+    configOutput(Z_THRESHOLD_SQUARE_OUT, "Z threshold square");
 
-    for (int i = 0; i < 10; i++)
-      configLight(LED1 + i, string::f("Output %d", i + 1));
-    configLight(LED11, "Macro CV");
+    configLight(FOLDED_RING_LIGHT, "Output 1");
+    configLight(PHASE_MOD_SINE_LIGHT, "Output 2");
+    configLight(FOLDED_QUADRATIC_LIGHT, "Output 3");
+    configLight(QUANTIZED_PRODUCT_LIGHT, "Output 4");
+    configLight(OMEGA_RATE_SINE_LIGHT, "Output 5");
+    configLight(OMEGA_GAIN_FOLD_LIGHT, "Output 6");
+    configLight(OMEGA_POWER_SHAPER_LIGHT, "Output 7");
+    configLight(XY_CROSSING_TRIGGER_LIGHT, "Output 8");
+    configLight(Z_PHASE_MOD_SINE_LIGHT, "Output 9");
+    configLight(Z_THRESHOLD_SQUARE_LIGHT, "Output 10");
+    configLight(MACRO_CV_LIGHT, "Macro CV");
   }
 
   // Soft-saturate continuous outputs toward the +/-10 V range.
@@ -91,71 +110,72 @@ struct _LICHEN : Module {
     return 10.f * std::tanh(voltage / 10.f);
   }
 
-  int triggerSign[PORT_MAX_CHANNELS] = {};
-  int triggerSamples[PORT_MAX_CHANNELS] = {};
+  int lastTriggerSign[PORT_MAX_CHANNELS] = {};
+  int triggerSamplesRemaining[PORT_MAX_CHANNELS] = {};
 
   void onReset(const ResetEvent &e) override {
     Module::onReset(e);
     for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
-      triggerSign[c] = 0;
-      triggerSamples[c] = 0;
+      lastTriggerSign[c] = 0;
+      triggerSamplesRemaining[c] = 0;
     }
   }
 
   void process(const ProcessArgs &args) override {
-    float w = params[KNOBW].getValue();
-    float z = params[KNOBZ].getValue();
-    float macro = params[KNOBY].getValue();
-    int pulseLength = std::max(1, (int)std::ceil(args.sampleRate * 0.005f));
+    float omega = params[OMEGA].getValue();
+    float zeta = params[ZETA].getValue();
+    float macro = params[MACRO].getValue();
+    int triggerLengthSamples = std::max(1, (int)std::ceil(args.sampleRate * LICHEN_TRIGGER_PULSE_SECONDS));
 
-    int channels = std::max(inputs[CVX].getChannels(), inputs[CVY].getChannels());
+    int channels = std::max(inputs[EXTERNAL_X_INPUT].getChannels(), inputs[MACRO_CV_INPUT].getChannels());
     channels = clamp(channels, 1, PORT_MAX_CHANNELS);
 
     float maxOutput[OUTPUTS_LEN] = {};
     float maxMacro = 0.f;
 
     for (int c = 0; c < channels; c++) {
-      float x = inputs[CVX].getNormalPolyVoltage(1.f, c);
-      float y = macro + inputs[CVY].getNormalPolyVoltage(0.f, c);
+      float x = inputs[EXTERNAL_X_INPUT].getNormalPolyVoltage(1.f, c);
+      float y = macro + inputs[MACRO_CV_INPUT].getNormalPolyVoltage(0.f, c);
       float product = x * y;
-      float out[OUTPUTS_LEN];
+      float outVoltages[OUTPUTS_LEN];
 
-      out[OUT1] = saturateOutput(3.f * product);
-      out[OUT2] = saturateOutput(10.f * std::sin(x + y));
-      out[OUT3] = saturateOutput(0.5f * x * y * y);
-      out[OUT4] = saturateOutput(std::floor(product));
-      out[OUT5] = saturateOutput(10.f * std::sin(2.f * w * x + y));
-      out[OUT6] = saturateOutput(product * w * w);
-      out[OUT7] = saturateOutput(10.f * std::copysign(std::pow(std::fabs(product) / 5.f, w), product));
+      outVoltages[FOLDED_RING_OUT] = saturateOutput(3.f * product);
+      outVoltages[PHASE_MOD_SINE_OUT] = saturateOutput(10.f * std::sin(x + y));
+      outVoltages[FOLDED_QUADRATIC_OUT] = saturateOutput(0.5f * x * y * y);
+      outVoltages[QUANTIZED_PRODUCT_OUT] = saturateOutput(std::floor(product));
+      outVoltages[OMEGA_RATE_SINE_OUT] = saturateOutput(10.f * std::sin(2.f * omega * x + y));
+      outVoltages[OMEGA_GAIN_FOLD_OUT] = saturateOutput(product * omega * omega);
+      outVoltages[OMEGA_POWER_SHAPER_OUT] = saturateOutput(10.f * std::copysign(std::pow(std::fabs(product) / 5.f, omega), product));
 
       // Trigger a 5 ms pulse whenever X * Y crosses Z in either direction.
-      float crossing = product - z;
+      float crossing = product - zeta;
       int sign = crossing > 0.f ? 1 : (crossing < 0.f ? -1 : 0);
       if (sign != 0) {
-        if (triggerSign[c] != 0 && sign != triggerSign[c])
-          triggerSamples[c] = pulseLength;
-        triggerSign[c] = sign;
+        if (lastTriggerSign[c] != 0 && sign != lastTriggerSign[c])
+          triggerSamplesRemaining[c] = triggerLengthSamples;
+        lastTriggerSign[c] = sign;
       }
-      bool pulseHigh = triggerSamples[c] > 0;
+      bool pulseHigh = triggerSamplesRemaining[c] > 0;
       if (pulseHigh)
-        triggerSamples[c]--;
-      out[OUT8] = pulseHigh ? 5.f : 0.f;
+        triggerSamplesRemaining[c]--;
+      outVoltages[XY_CROSSING_TRIGGER_OUT] = pulseHigh ? 5.f : 0.f;
 
-      out[OUT9] = saturateOutput(10.f * std::sin(2.f * product + 2.f * z));
-      out[OUT10] = product > z ? 5.f : -5.f;
+      outVoltages[Z_PHASE_MOD_SINE_OUT] = saturateOutput(10.f * std::sin(2.f * product + 2.f * zeta));
+      outVoltages[Z_THRESHOLD_SQUARE_OUT] = product > zeta ? 5.f : -5.f;
 
       for (int i = 0; i < OUTPUTS_LEN; i++) {
-        outputs[i].setVoltage(out[i], c);
-        maxOutput[i] = std::max(maxOutput[i], std::fabs(out[i]));
+        outputs[i].setVoltage(outVoltages[i], c);
+        maxOutput[i] = std::max(maxOutput[i], std::fabs(outVoltages[i]));
       }
       maxMacro = std::max(maxMacro, std::fabs(y));
     }
 
+    // The first ten lights mirror the outputs of the same index.
     for (int i = 0; i < OUTPUTS_LEN; i++) {
       outputs[i].setChannels(channels);
       lights[i].setSmoothBrightness(clamp(maxOutput[i] / 10.f, 0.f, 1.f), args.sampleTime);
     }
-    lights[LED11].setSmoothBrightness(clamp(maxMacro / 5.f, 0.f, 1.f), args.sampleTime);
+    lights[MACRO_CV_LIGHT].setSmoothBrightness(clamp(maxMacro / 5.f, 0.f, 1.f), args.sampleTime);
   }
 };
 
@@ -171,38 +191,38 @@ struct _LICHENWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan1PWhite>(Vec(58.8, 128.3), module, _LICHEN::KNOBW));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(125.6, 219.8), module, _LICHEN::KNOBZ));
-    addParam(createParamCentered<Rogan6PSWhite>(Vec(75, 301.4), module, _LICHEN::KNOBY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(58.8, 128.3), module, _LICHEN::OMEGA));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(125.6, 219.8), module, _LICHEN::ZETA));
+    addParam(createParamCentered<Rogan6PSWhite>(Vec(75, 301.4), module, _LICHEN::MACRO));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(25.4, 221.6), module, _LICHEN::CVX));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(125.6, 54.2), module, _LICHEN::CVY));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(25.4, 221.6), module, _LICHEN::EXTERNAL_X_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(125.6, 54.2), module, _LICHEN::MACRO_CV_INPUT));
 
     /* OUTPUTS */
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(25.4, 54.2), module, _LICHEN::OUT1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(58.8, 72.8), module, _LICHEN::OUT2));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 90.8), module, _LICHEN::OUT3));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(125.7, 110.3), module, _LICHEN::OUT4));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(25.4, 109.3), module, _LICHEN::OUT5));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 146.3), module, _LICHEN::OUT6));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(125.7, 164.6), module, _LICHEN::OUT7));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(25.4, 164.6), module, _LICHEN::OUT8));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(58.8, 183.1), module, _LICHEN::OUT9));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 201.4), module, _LICHEN::OUT10));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(25.4, 54.2), module, _LICHEN::FOLDED_RING_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(58.8, 72.8), module, _LICHEN::PHASE_MOD_SINE_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 90.8), module, _LICHEN::FOLDED_QUADRATIC_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(125.7, 110.3), module, _LICHEN::QUANTIZED_PRODUCT_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(25.4, 109.3), module, _LICHEN::OMEGA_RATE_SINE_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 146.3), module, _LICHEN::OMEGA_GAIN_FOLD_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(125.7, 164.6), module, _LICHEN::OMEGA_POWER_SHAPER_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(25.4, 164.6), module, _LICHEN::XY_CROSSING_TRIGGER_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(58.8, 183.1), module, _LICHEN::Z_PHASE_MOD_SINE_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 201.4), module, _LICHEN::Z_THRESHOLD_SQUARE_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 28.3), module, _LICHEN::LED1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(58.8, 49.7), module, _LICHEN::LED2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 64.1), module, _LICHEN::LED3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(125.7, 85.5), module, _LICHEN::LED4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 85.5), module, _LICHEN::LED5));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 117.7), module, _LICHEN::LED6));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(125.7, 137), module, _LICHEN::LED7));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 137), module, _LICHEN::LED8));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(58.8, 156.3), module, _LICHEN::LED9));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 172.9), module, _LICHEN::LED10));
-    addChild(createLightCentered<LargeLight<WhiteLight>>(Vec(52.7, 245), module, _LICHEN::LED11));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 28.3), module, _LICHEN::FOLDED_RING_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(58.8, 49.7), module, _LICHEN::PHASE_MOD_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 64.1), module, _LICHEN::FOLDED_QUADRATIC_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(125.7, 85.5), module, _LICHEN::QUANTIZED_PRODUCT_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 85.5), module, _LICHEN::OMEGA_RATE_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 117.7), module, _LICHEN::OMEGA_GAIN_FOLD_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(125.7, 137), module, _LICHEN::OMEGA_POWER_SHAPER_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 137), module, _LICHEN::XY_CROSSING_TRIGGER_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(58.8, 156.3), module, _LICHEN::Z_PHASE_MOD_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 172.9), module, _LICHEN::Z_THRESHOLD_SQUARE_LIGHT));
+    addChild(createLightCentered<LargeLight<WhiteLight>>(Vec(52.7, 245), module, _LICHEN::MACRO_CV_LIGHT));
   }
 };
 

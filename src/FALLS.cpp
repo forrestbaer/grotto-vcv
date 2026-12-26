@@ -123,14 +123,14 @@ void updateFallsVoice(FallsVoice &voice, int voiceIndex, const Module::ProcessAr
   // Decay is the base ring time. METAL rings for around 4.5 s at the top;
   // WIRE is deliberately shorter and punchier, with its upper harmonics
   // dying quickly into a hard plucked tail.
-  const float baseTau = FALLS_DECAY_RANGE.map(decayPos);
+  const float baseTau = FALLS_DECAY_RANGE.valueAt(decayPos);
   const float tau = metal ? baseTau : baseTau * 0.70f;
   voice.envelopeCoeff = std::exp(-dt / std::max(tau, 1e-4f));
 
   // Frequency rises exponentially from the voice's D-A-E home pitch to
   // 12 kHz. Modes are clamped to the same 12 kHz ceiling (and below Nyquist
   // on unusually low sample rates) so the top of the range stays playable.
-  const float baseFrequency = FALLS_FREQ_RANGE[voiceIndex].map(frequencyPos);
+  const float baseFrequency = FALLS_FREQ_RANGE[voiceIndex].valueAt(frequencyPos);
   const float maxFrequency = std::min(FALLS_MAX_FREQ, 0.45f / dt);
   const float *ratios = metal ? FALLS_METAL_RATIO : FALLS_WIRE_RATIO;
   const float partialSlope = metal ? 0.10f : 0.32f;
@@ -180,137 +180,135 @@ void updateFallsVoice(FallsVoice &voice, int voiceIndex, const Module::ProcessAr
 } // namespace
 
 struct _FALLS : Module {
+  // These IDs are persisted in saved Rack patches. Keep their numeric values
+  // stable.
   enum Params {
-    KNOB1_1,
-    KNOB1_2,
-    KNOB1_3,
-    KNOB1_4,
-    KNOB1_5,
-    KNOB2_1,
-    KNOB2_2,
-    KNOB2_3,
-    KNOB2_4,
-    KNOB2_5,
-    KNOB3_1,
-    KNOB3_2,
-    KNOB3_3,
-    KNOB3_4,
-    KNOB3_5,
-    SWITCH1,
-    SWITCH2,
-    SWITCH3,
-    TRIG_PARAM1,
-    TRIG_PARAM2,
-    TRIG_PARAM3,
+    VOICE1_DECAY,
+    VOICE1_FREQUENCY,
+    VOICE1_MOD1,
+    VOICE1_MOD2,
+    VOICE1_MOD3,
+    VOICE2_DECAY,
+    VOICE2_FREQUENCY,
+    VOICE2_MOD1,
+    VOICE2_MOD2,
+    VOICE2_MOD3,
+    VOICE3_DECAY,
+    VOICE3_FREQUENCY,
+    VOICE3_MOD1,
+    VOICE3_MOD2,
+    VOICE3_MOD3,
+    VOICE1_CHARACTER,
+    VOICE2_CHARACTER,
+    VOICE3_CHARACTER,
+    VOICE1_TRIGGER_BUTTON,
+    VOICE2_TRIGGER_BUTTON,
+    VOICE3_TRIGGER_BUTTON,
     PARAMS_LEN
   };
   enum Inputs {
-    CV1_1,
-    CV1_2,
-    CV1_3,
-    CV1_4,
-    CV1_5,
-    CV1_6,
-    CV2_1,
-    CV2_2,
-    CV2_3,
-    CV2_4,
-    CV2_5,
-    CV2_6,
-    CV3_1,
-    CV3_2,
-    CV3_3,
-    CV3_4,
-    CV3_5,
-    CV3_6,
+    VOICE1_TRIGGER_INPUT,
+    VOICE1_DECAY_INPUT,
+    VOICE1_FREQUENCY_INPUT,
+    VOICE1_MOD1_INPUT,
+    VOICE1_MOD2_INPUT,
+    VOICE1_MOD3_INPUT,
+    VOICE2_TRIGGER_INPUT,
+    VOICE2_DECAY_INPUT,
+    VOICE2_FREQUENCY_INPUT,
+    VOICE2_MOD1_INPUT,
+    VOICE2_MOD2_INPUT,
+    VOICE2_MOD3_INPUT,
+    VOICE3_TRIGGER_INPUT,
+    VOICE3_DECAY_INPUT,
+    VOICE3_FREQUENCY_INPUT,
+    VOICE3_MOD1_INPUT,
+    VOICE3_MOD2_INPUT,
+    VOICE3_MOD3_INPUT,
     INPUTS_LEN
   };
   enum Outputs {
-    OUT1,
-    OUT2,
-    OUT3,
-    OUT4,
-    OUT5,
-    OUT6,
+    VOICE1_OUT,
+    VOICE2_OUT,
+    VOICE3_OUT,
+    MOD_COLUMN_A_OUT,
+    MOD_COLUMN_B_OUT,
+    MOD_COLUMN_C_OUT,
     OUTPUTS_LEN
   };
   enum Lights {
-    LED1_1,
-    LED1_2,
-    LED1_3,
-    LED1_4,
-    LED1_5,
-    LED2_1,
-    LED2_2,
-    LED2_3,
-    LED2_4,
-    LED2_5,
-    LED3_1,
-    LED3_2,
-    LED3_3,
-    LED3_4,
-    LED3_5,
+    VOICE1_ENVELOPE_LIGHT,
+    VOICE1_MOD1_LIGHT,
+    VOICE1_MOD2_LIGHT,
+    VOICE1_MOD3_LIGHT,
+    VOICE1_OUT_LIGHT,
+    VOICE2_ENVELOPE_LIGHT,
+    VOICE2_MOD1_LIGHT,
+    VOICE2_MOD2_LIGHT,
+    VOICE2_MOD3_LIGHT,
+    VOICE2_OUT_LIGHT,
+    VOICE3_ENVELOPE_LIGHT,
+    VOICE3_MOD1_LIGHT,
+    VOICE3_MOD2_LIGHT,
+    VOICE3_MOD3_LIGHT,
+    VOICE3_OUT_LIGHT,
     LIGHTS_LEN
   };
 
-  struct VoiceMap {
-    int decayParam;
-    int frequencyParam;
-    int mod1Param;
-    int mod2Param;
-    int mod3Param;
-    int triggerInput;
-    int decayInput;
-    int frequencyInput;
-    int mod1Input;
-    int mod2Input;
-    int mod3Input;
-    int triggerParam;
-    int characterSwitch;
-    int output;
-    int envelopeLight;
-    int mod1Light;
-    int mod2Light;
-    int mod3Light;
-    int outLight;
-  };
-
-  static const VoiceMap VOICE_MAP[FALLS_VOICES];
+  // Voice-indexed views of the control IDs.
+  static const int VOICE_DECAY_PARAM[FALLS_VOICES];
+  static const int VOICE_FREQUENCY_PARAM[FALLS_VOICES];
+  static const int VOICE_MOD1_PARAM[FALLS_VOICES];
+  static const int VOICE_MOD2_PARAM[FALLS_VOICES];
+  static const int VOICE_MOD3_PARAM[FALLS_VOICES];
+  static const int VOICE_TRIGGER_INPUT[FALLS_VOICES];
+  static const int VOICE_DECAY_INPUT[FALLS_VOICES];
+  static const int VOICE_FREQUENCY_INPUT[FALLS_VOICES];
+  static const int VOICE_MOD1_INPUT[FALLS_VOICES];
+  static const int VOICE_MOD2_INPUT[FALLS_VOICES];
+  static const int VOICE_MOD3_INPUT[FALLS_VOICES];
+  static const int VOICE_TRIGGER_BUTTON[FALLS_VOICES];
+  static const int VOICE_CHARACTER_SWITCH[FALLS_VOICES];
+  static const int VOICE_OUTPUT[FALLS_VOICES];
+  static const int VOICE_ENVELOPE_LIGHT[FALLS_VOICES];
+  static const int VOICE_MOD1_LIGHT[FALLS_VOICES];
+  static const int VOICE_MOD2_LIGHT[FALLS_VOICES];
+  static const int VOICE_MOD3_LIGHT[FALLS_VOICES];
+  static const int VOICE_OUT_LIGHT[FALLS_VOICES];
 
   _FALLS() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
     for (int v = 0; v < FALLS_VOICES; v++) {
-      const VoiceMap &map = VOICE_MAP[v];
       const std::string prefix = string::f("Voice %d ", v + 1);
 
-      configParam(map.decayParam, 0.f, 1.f, 0.f, prefix + "Decay", " s", FALLS_DECAY_RANGE.ratio(), FALLS_DECAY_RANGE.minimum);
-      configParam(map.frequencyParam, 0.f, 1.f, 0.f, prefix + "Frequency", " Hz", FALLS_FREQ_RANGE[v].ratio(), FALLS_BASE_FREQ[v]);
-      configParam(map.mod1Param, 0.f, 1.f, 0.f, prefix + "Mod 1", " oct", 0.f, 1.f);
-      configParam(map.mod2Param, 0.f, 1.f, 0.f, prefix + "Mod 2", "%", 0.f, 100.f);
-      configParam(map.mod3Param, 0.f, 1.f, 0.f, prefix + "Mod 3", "%", 0.f, 100.f);
-      configButton(map.triggerParam, string::f("Trigger Voice %d", v + 1));
-      configSwitch(map.characterSwitch, 0.f, 1.f, 1.f, prefix + "Character", {"WIRE", "METAL"});
+      configParam(VOICE_DECAY_PARAM[v], 0.f, 1.f, 0.f, prefix + "Decay", " s", FALLS_DECAY_RANGE.ratio(), FALLS_DECAY_RANGE.minimum);
+      configParam(VOICE_FREQUENCY_PARAM[v], 0.f, 1.f, 0.f, prefix + "Frequency", " Hz", FALLS_FREQ_RANGE[v].ratio(), FALLS_BASE_FREQ[v]);
+      configParam(VOICE_MOD1_PARAM[v], 0.f, 1.f, 0.f, prefix + "Mod 1", " oct", 0.f, 1.f);
+      configParam(VOICE_MOD2_PARAM[v], 0.f, 1.f, 0.f, prefix + "Mod 2", "%", 0.f, 100.f);
+      configParam(VOICE_MOD3_PARAM[v], 0.f, 1.f, 0.f, prefix + "Mod 3", "%", 0.f, 100.f);
+      configButton(VOICE_TRIGGER_BUTTON[v], string::f("Trigger Voice %d", v + 1));
+      configSwitch(VOICE_CHARACTER_SWITCH[v], 0.f, 1.f, 1.f, prefix + "Character", {"WIRE", "METAL"});
 
-      configInput(map.triggerInput, prefix + "Trigger");
-      configInput(map.decayInput, prefix + "Decay");
-      configInput(map.frequencyInput, prefix + "Frequency");
-      configInput(map.mod1Input, prefix + "Mod 1");
-      configInput(map.mod2Input, prefix + "Mod 2");
-      configInput(map.mod3Input, prefix + "Mod 3");
+      configInput(VOICE_TRIGGER_INPUT[v], prefix + "Trigger");
+      configInput(VOICE_DECAY_INPUT[v], prefix + "Decay");
+      configInput(VOICE_FREQUENCY_INPUT[v], prefix + "Frequency");
+      configInput(VOICE_MOD1_INPUT[v], prefix + "Mod 1");
+      configInput(VOICE_MOD2_INPUT[v], prefix + "Mod 2");
+      configInput(VOICE_MOD3_INPUT[v], prefix + "Mod 3");
 
-      configOutput(map.output, string::f("Voice %d", v + 1));
+      configOutput(VOICE_OUTPUT[v], string::f("Voice %d", v + 1));
 
-      configLight(map.envelopeLight, prefix + "Envelope");
-      configLight(map.mod1Light, prefix + "Mod 1");
-      configLight(map.mod2Light, prefix + "Mod 2");
-      configLight(map.mod3Light, prefix + "Mod 3");
-      configLight(map.outLight, prefix + "Out");
+      configLight(VOICE_ENVELOPE_LIGHT[v], prefix + "Envelope");
+      configLight(VOICE_MOD1_LIGHT[v], prefix + "Mod 1");
+      configLight(VOICE_MOD2_LIGHT[v], prefix + "Mod 2");
+      configLight(VOICE_MOD3_LIGHT[v], prefix + "Mod 3");
+      configLight(VOICE_OUT_LIGHT[v], prefix + "Out");
     }
 
-    configOutput(OUT4, "Mod Col A");
-    configOutput(OUT5, "Mod Col B");
-    configOutput(OUT6, "Mod Col C");
+    configOutput(MOD_COLUMN_A_OUT, "Mod Col A");
+    configOutput(MOD_COLUMN_B_OUT, "Mod Col B");
+    configOutput(MOD_COLUMN_C_OUT, "Mod Col C");
 
     resetVoices();
   }
@@ -345,12 +343,11 @@ struct _FALLS : Module {
 
     for (int v = 0; v < FALLS_VOICES; v++) {
       FallsVoice &voice = voices[v];
-      const VoiceMap &map = VOICE_MAP[v];
 
-      const float triggerVoltage = inputs[map.triggerInput].getVoltage();
-      const bool metal = params[map.characterSwitch].getValue() > 0.5f;
+      const float triggerVoltage = inputs[VOICE_TRIGGER_INPUT[v]].getVoltage();
+      const bool metal = params[VOICE_CHARACTER_SWITCH[v]].getValue() > 0.5f;
       const bool inputTriggered = voice.trigger.process(triggerVoltage, 0.1f, 1.f);
-      const bool buttonTriggered = voice.buttonTrigger.process(params[map.triggerParam].getValue(), 0.1f, 0.5f);
+      const bool buttonTriggered = voice.buttonTrigger.process(params[VOICE_TRIGGER_BUTTON[v]].getValue(), 0.1f, 0.5f);
       if (inputTriggered || buttonTriggered) {
         // An input strike keeps its voltage-controlled velocity; pressing a
         // front-panel trigger button is always a full-velocity hit.
@@ -359,11 +356,11 @@ struct _FALLS : Module {
       }
 
       if (voice.controlCountdown <= 0) {
-        const float decayPos = clamp(params[map.decayParam].getValue() + inputs[map.decayInput].getVoltage() * 0.1f, 0.f, 1.f);
-        const float frequencyPos = clamp(params[map.frequencyParam].getValue() + inputs[map.frequencyInput].getVoltage() * 0.1f, 0.f, 1.f);
-        const float mod1 = clamp(params[map.mod1Param].getValue() + inputs[map.mod1Input].getVoltage() * 0.1f, 0.f, 1.f);
-        const float mod2 = clamp(params[map.mod2Param].getValue() + inputs[map.mod2Input].getVoltage() * 0.1f, 0.f, 1.f);
-        const float mod3 = clamp(params[map.mod3Param].getValue() + inputs[map.mod3Input].getVoltage() * 0.1f, 0.f, 1.f);
+        const float decayPos = clamp(params[VOICE_DECAY_PARAM[v]].getValue() + inputs[VOICE_DECAY_INPUT[v]].getVoltage() * 0.1f, 0.f, 1.f);
+        const float frequencyPos = clamp(params[VOICE_FREQUENCY_PARAM[v]].getValue() + inputs[VOICE_FREQUENCY_INPUT[v]].getVoltage() * 0.1f, 0.f, 1.f);
+        const float mod1 = clamp(params[VOICE_MOD1_PARAM[v]].getValue() + inputs[VOICE_MOD1_INPUT[v]].getVoltage() * 0.1f, 0.f, 1.f);
+        const float mod2 = clamp(params[VOICE_MOD2_PARAM[v]].getValue() + inputs[VOICE_MOD2_INPUT[v]].getVoltage() * 0.1f, 0.f, 1.f);
+        const float mod3 = clamp(params[VOICE_MOD3_PARAM[v]].getValue() + inputs[VOICE_MOD3_INPUT[v]].getVoltage() * 0.1f, 0.f, 1.f);
         updateFallsVoice(voice, v, args, decayPos, frequencyPos, mod1, mod2, mod3, metal);
       }
       voice.controlCountdown--;
@@ -403,7 +400,7 @@ struct _FALLS : Module {
 
       const float filtered = voice.filter.process(rawOut * voice.attackGain);
       const float out = std::isfinite(filtered) ? 5.f * std::tanh(filtered * 0.2f) : 0.f;
-      outputs[map.output].setVoltage(out);
+      outputs[VOICE_OUTPUT[v]].setVoltage(out);
 
       voice.amPhase += voice.amInc;
       if (voice.amPhase >= 1.f)
@@ -422,35 +419,59 @@ struct _FALLS : Module {
       columnB += alloyMod;
       columnC += amDepthMod;
 
-      lights[map.envelopeLight].setSmoothBrightness(clamp(voice.envelope, 0.f, 1.f), args.sampleTime);
-      lights[map.mod1Light].setSmoothBrightness(clamp(spreadMod, 0.f, 1.f), args.sampleTime);
-      lights[map.mod2Light].setSmoothBrightness(clamp(alloyMod, 0.f, 1.f), args.sampleTime);
-      lights[map.mod3Light].setSmoothBrightness(clamp(amDepthMod, 0.f, 1.f), args.sampleTime);
-      lights[map.outLight].setSmoothBrightness(clamp(std::fabs(out) * 0.2f, 0.f, 1.f), args.sampleTime);
+      lights[VOICE_ENVELOPE_LIGHT[v]].setSmoothBrightness(clamp(voice.envelope, 0.f, 1.f), args.sampleTime);
+      lights[VOICE_MOD1_LIGHT[v]].setSmoothBrightness(clamp(spreadMod, 0.f, 1.f), args.sampleTime);
+      lights[VOICE_MOD2_LIGHT[v]].setSmoothBrightness(clamp(alloyMod, 0.f, 1.f), args.sampleTime);
+      lights[VOICE_MOD3_LIGHT[v]].setSmoothBrightness(clamp(amDepthMod, 0.f, 1.f), args.sampleTime);
+      lights[VOICE_OUT_LIGHT[v]].setSmoothBrightness(clamp(std::fabs(out) * 0.2f, 0.f, 1.f), args.sampleTime);
 
       voice.envelope *= voice.envelopeCoeff;
     }
 
-    outputs[OUT4].setVoltage(clamp(columnA * (10.f / 3.f), 0.f, 10.f));
-    outputs[OUT5].setVoltage(clamp(columnB * (10.f / 3.f), 0.f, 10.f));
-    outputs[OUT6].setVoltage(clamp(columnC * (10.f / 3.f), 0.f, 10.f));
+    outputs[MOD_COLUMN_A_OUT].setVoltage(clamp(columnA * (10.f / 3.f), 0.f, 10.f));
+    outputs[MOD_COLUMN_B_OUT].setVoltage(clamp(columnB * (10.f / 3.f), 0.f, 10.f));
+    outputs[MOD_COLUMN_C_OUT].setVoltage(clamp(columnC * (10.f / 3.f), 0.f, 10.f));
   }
 };
 
-const _FALLS::VoiceMap _FALLS::VOICE_MAP[FALLS_VOICES] = {
-    {KNOB1_1, KNOB1_2, KNOB1_3, KNOB1_4, KNOB1_5,
-     CV1_1, CV1_2, CV1_3, CV1_4, CV1_5, CV1_6,
-     TRIG_PARAM1, SWITCH1, OUT1,
-     LED1_1, LED1_2, LED1_3, LED1_4, LED1_5},
-    {KNOB2_1, KNOB2_2, KNOB2_3, KNOB2_4, KNOB2_5,
-     CV2_1, CV2_2, CV2_3, CV2_4, CV2_5, CV2_6,
-     TRIG_PARAM2, SWITCH2, OUT2,
-     LED2_1, LED2_2, LED2_3, LED2_4, LED2_5},
-    {KNOB3_1, KNOB3_2, KNOB3_3, KNOB3_4, KNOB3_5,
-     CV3_1, CV3_2, CV3_3, CV3_4, CV3_5, CV3_6,
-     TRIG_PARAM3, SWITCH3, OUT3,
-     LED3_1, LED3_2, LED3_3, LED3_4, LED3_5},
-};
+const int _FALLS::VOICE_DECAY_PARAM[FALLS_VOICES] = {
+    _FALLS::VOICE1_DECAY, _FALLS::VOICE2_DECAY, _FALLS::VOICE3_DECAY};
+const int _FALLS::VOICE_FREQUENCY_PARAM[FALLS_VOICES] = {
+    _FALLS::VOICE1_FREQUENCY, _FALLS::VOICE2_FREQUENCY, _FALLS::VOICE3_FREQUENCY};
+const int _FALLS::VOICE_MOD1_PARAM[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD1, _FALLS::VOICE2_MOD1, _FALLS::VOICE3_MOD1};
+const int _FALLS::VOICE_MOD2_PARAM[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD2, _FALLS::VOICE2_MOD2, _FALLS::VOICE3_MOD2};
+const int _FALLS::VOICE_MOD3_PARAM[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD3, _FALLS::VOICE2_MOD3, _FALLS::VOICE3_MOD3};
+const int _FALLS::VOICE_TRIGGER_INPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_TRIGGER_INPUT, _FALLS::VOICE2_TRIGGER_INPUT, _FALLS::VOICE3_TRIGGER_INPUT};
+const int _FALLS::VOICE_DECAY_INPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_DECAY_INPUT, _FALLS::VOICE2_DECAY_INPUT, _FALLS::VOICE3_DECAY_INPUT};
+const int _FALLS::VOICE_FREQUENCY_INPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_FREQUENCY_INPUT, _FALLS::VOICE2_FREQUENCY_INPUT, _FALLS::VOICE3_FREQUENCY_INPUT};
+const int _FALLS::VOICE_MOD1_INPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD1_INPUT, _FALLS::VOICE2_MOD1_INPUT, _FALLS::VOICE3_MOD1_INPUT};
+const int _FALLS::VOICE_MOD2_INPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD2_INPUT, _FALLS::VOICE2_MOD2_INPUT, _FALLS::VOICE3_MOD2_INPUT};
+const int _FALLS::VOICE_MOD3_INPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD3_INPUT, _FALLS::VOICE2_MOD3_INPUT, _FALLS::VOICE3_MOD3_INPUT};
+const int _FALLS::VOICE_TRIGGER_BUTTON[FALLS_VOICES] = {
+    _FALLS::VOICE1_TRIGGER_BUTTON, _FALLS::VOICE2_TRIGGER_BUTTON, _FALLS::VOICE3_TRIGGER_BUTTON};
+const int _FALLS::VOICE_CHARACTER_SWITCH[FALLS_VOICES] = {
+    _FALLS::VOICE1_CHARACTER, _FALLS::VOICE2_CHARACTER, _FALLS::VOICE3_CHARACTER};
+const int _FALLS::VOICE_OUTPUT[FALLS_VOICES] = {
+    _FALLS::VOICE1_OUT, _FALLS::VOICE2_OUT, _FALLS::VOICE3_OUT};
+const int _FALLS::VOICE_ENVELOPE_LIGHT[FALLS_VOICES] = {
+    _FALLS::VOICE1_ENVELOPE_LIGHT, _FALLS::VOICE2_ENVELOPE_LIGHT, _FALLS::VOICE3_ENVELOPE_LIGHT};
+const int _FALLS::VOICE_MOD1_LIGHT[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD1_LIGHT, _FALLS::VOICE2_MOD1_LIGHT, _FALLS::VOICE3_MOD1_LIGHT};
+const int _FALLS::VOICE_MOD2_LIGHT[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD2_LIGHT, _FALLS::VOICE2_MOD2_LIGHT, _FALLS::VOICE3_MOD2_LIGHT};
+const int _FALLS::VOICE_MOD3_LIGHT[FALLS_VOICES] = {
+    _FALLS::VOICE1_MOD3_LIGHT, _FALLS::VOICE2_MOD3_LIGHT, _FALLS::VOICE3_MOD3_LIGHT};
+const int _FALLS::VOICE_OUT_LIGHT[FALLS_VOICES] = {
+    _FALLS::VOICE1_OUT_LIGHT, _FALLS::VOICE2_OUT_LIGHT, _FALLS::VOICE3_OUT_LIGHT};
 
 struct _FALLSWidget : ModuleWidget {
   _FALLSWidget(_FALLS *module) {
@@ -464,74 +485,74 @@ struct _FALLSWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 95.1), module, _FALLS::KNOB1_1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 100.8), module, _FALLS::KNOB1_2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 50.8), module, _FALLS::KNOB1_3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 50.8), module, _FALLS::KNOB1_4));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 50.8), module, _FALLS::KNOB1_5));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 196.4), module, _FALLS::KNOB2_1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 202), module, _FALLS::KNOB2_2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 152), module, _FALLS::KNOB2_3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 152), module, _FALLS::KNOB2_4));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 152), module, _FALLS::KNOB2_5));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 297.2), module, _FALLS::KNOB3_1));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 303.2), module, _FALLS::KNOB3_2));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 253.3), module, _FALLS::KNOB3_3));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::KNOB3_4));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::KNOB3_5));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 95.1), module, _FALLS::VOICE1_DECAY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 100.8), module, _FALLS::VOICE1_FREQUENCY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 50.8), module, _FALLS::VOICE1_MOD1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 50.8), module, _FALLS::VOICE1_MOD2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 50.8), module, _FALLS::VOICE1_MOD3));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 196.4), module, _FALLS::VOICE2_DECAY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 202), module, _FALLS::VOICE2_FREQUENCY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 152), module, _FALLS::VOICE2_MOD1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 152), module, _FALLS::VOICE2_MOD2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 152), module, _FALLS::VOICE2_MOD3));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(54.8, 297.2), module, _FALLS::VOICE3_DECAY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(141, 303.2), module, _FALLS::VOICE3_FREQUENCY));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(202.8, 253.3), module, _FALLS::VOICE3_MOD1));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(258, 253.3), module, _FALLS::VOICE3_MOD2));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(313.2, 253.3), module, _FALLS::VOICE3_MOD3));
 
-    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 70), module, _FALLS::TRIG_PARAM1, _FALLS::LED1_1));
-    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 171.5), module, _FALLS::TRIG_PARAM2, _FALLS::LED2_1));
-    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 273), module, _FALLS::TRIG_PARAM3, _FALLS::LED3_1));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 70), module, _FALLS::VOICE1_TRIGGER_BUTTON, _FALLS::VOICE1_ENVELOPE_LIGHT));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 171.5), module, _FALLS::VOICE2_TRIGGER_BUTTON, _FALLS::VOICE2_ENVELOPE_LIGHT));
+    addParam(createLightParamCentered<VCVLightButton<VCVBezelLight<WhiteLight>>>(Vec(101.4, 273), module, _FALLS::VOICE3_TRIGGER_BUTTON, _FALLS::VOICE3_ENVELOPE_LIGHT));
 
     /* SWITCHES */
-    addParam(createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::SWITCH1));
-    addParam(createParamCentered<CKSS>((Vec(346.9, 151.8)), module, _FALLS::SWITCH2));
-    addParam(createParamCentered<CKSS>((Vec(346.9, 253)), module, _FALLS::SWITCH3));
+    addParam(createParamCentered<CKSS>((Vec(346.9, 49)), module, _FALLS::VOICE1_CHARACTER));
+    addParam(createParamCentered<CKSS>((Vec(346.9, 151.8)), module, _FALLS::VOICE2_CHARACTER));
+    addParam(createParamCentered<CKSS>((Vec(346.9, 253)), module, _FALLS::VOICE3_CHARACTER));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 50.6), module, _FALLS::CV1_1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 50.6), module, _FALLS::CV1_2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 103.4), module, _FALLS::CV1_3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 88.9), module, _FALLS::CV1_4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 88.9), module, _FALLS::CV1_5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 88.9), module, _FALLS::CV1_6));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 151.8), module, _FALLS::CV2_1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 151.8), module, _FALLS::CV2_2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 204.7), module, _FALLS::CV2_3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 190.2), module, _FALLS::CV2_4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 190.2), module, _FALLS::CV2_5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 190.2), module, _FALLS::CV2_6));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 253), module, _FALLS::CV3_1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 253), module, _FALLS::CV3_2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 305.9), module, _FALLS::CV3_3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 291.4), module, _FALLS::CV3_4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 291.4), module, _FALLS::CV3_5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 291.4), module, _FALLS::CV3_6));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 50.6), module, _FALLS::VOICE1_TRIGGER_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 50.6), module, _FALLS::VOICE1_DECAY_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 103.4), module, _FALLS::VOICE1_FREQUENCY_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 88.9), module, _FALLS::VOICE1_MOD1_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 88.9), module, _FALLS::VOICE1_MOD2_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 88.9), module, _FALLS::VOICE1_MOD3_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 151.8), module, _FALLS::VOICE2_TRIGGER_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 151.8), module, _FALLS::VOICE2_DECAY_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 204.7), module, _FALLS::VOICE2_FREQUENCY_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 190.2), module, _FALLS::VOICE2_MOD1_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 190.2), module, _FALLS::VOICE2_MOD2_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 190.2), module, _FALLS::VOICE2_MOD3_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(73.3, 253), module, _FALLS::VOICE3_TRIGGER_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(133.1, 253), module, _FALLS::VOICE3_DECAY_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.4, 305.9), module, _FALLS::VOICE3_FREQUENCY_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(181.2, 291.4), module, _FALLS::VOICE3_MOD1_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(236.4, 291.4), module, _FALLS::VOICE3_MOD2_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(291.6, 291.4), module, _FALLS::VOICE3_MOD3_INPUT));
 
     /* OUTPUTS */
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 88.9), module, _FALLS::OUT1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 190.2), module, _FALLS::OUT2));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 291.4), module, _FALLS::OUT3));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(181, 338.1), module, _FALLS::OUT4));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(236.4, 338.1), module, _FALLS::OUT5));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(291.4, 338.1), module, _FALLS::OUT6));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 88.9), module, _FALLS::VOICE1_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 190.2), module, _FALLS::VOICE2_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(346.9, 291.4), module, _FALLS::VOICE3_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(181, 338.1), module, _FALLS::MOD_COLUMN_A_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(236.4, 338.1), module, _FALLS::MOD_COLUMN_B_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(291.4, 338.1), module, _FALLS::MOD_COLUMN_C_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 113.8), module, _FALLS::LED1_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 113.8), module, _FALLS::LED1_3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 113.8), module, _FALLS::LED1_4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 113.8), module, _FALLS::LED1_5));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 113.8), module, _FALLS::VOICE1_MOD1_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 113.8), module, _FALLS::VOICE1_MOD2_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 113.8), module, _FALLS::VOICE1_MOD3_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 113.8), module, _FALLS::VOICE1_OUT_LIGHT));
 
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 214.3), module, _FALLS::LED2_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 214.3), module, _FALLS::LED2_3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 214.3), module, _FALLS::LED2_4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 214.3), module, _FALLS::LED2_5));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 214.3), module, _FALLS::VOICE2_MOD1_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 214.3), module, _FALLS::VOICE2_MOD2_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 214.3), module, _FALLS::VOICE2_MOD3_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 214.3), module, _FALLS::VOICE2_OUT_LIGHT));
 
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 315.5), module, _FALLS::LED3_2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 315.5), module, _FALLS::LED3_3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 315.5), module, _FALLS::LED3_4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 315.5), module, _FALLS::LED3_5));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 315.5), module, _FALLS::VOICE3_MOD1_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 315.5), module, _FALLS::VOICE3_MOD2_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 315.5), module, _FALLS::VOICE3_MOD3_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 315.5), module, _FALLS::VOICE3_OUT_LIGHT));
   }
 };
 

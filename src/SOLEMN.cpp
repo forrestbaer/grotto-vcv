@@ -13,6 +13,7 @@ constexpr float SOLEMN_CONTROL_TIME = 0.005f; // parameter/CV smoothing, seconds
 constexpr float SOLEMN_DC_CUTOFF = 10.f;      // distortion DC blocker, Hz
 
 constexpr float SOLEMN_SOFT_KNEE = 5.f; // output soft limiter starts here, volts
+constexpr float SOLEMN_CV_SCALE = 0.1f; // 10 V spans a normalized control range
 
 constexpr float SOLEMN_RATE_DROP_OCTAVES = 6.f; // full reduction = host rate / 64
 constexpr float SOLEMN_MAX_BITS = 16.f;
@@ -43,42 +44,54 @@ inline float solemnSmooth(float current, float target, float coeff) {
 } // namespace
 
 struct _SOLEMN : Module {
+  // These IDs are persisted in saved Rack patches. Keep their numeric values
+  // stable.
   enum Params {
-    KNOB_DIST,
-    KNOB_DIRT,
-    KNOB_CRUSH_RATE,
-    KNOB_CRUSH_BITS,
-    KNOB_IN1_GAIN,
-    KNOB_IN2_GAIN,
+    DIST_AMOUNT,
+    DIRT_AMOUNT,
+    CRUSH_RATE,
+    CRUSH_BITS,
+    DIST1_GAIN,
+    DIST2_GAIN,
     PARAMS_LEN
   };
   enum Inputs {
-    IN_DIST1,
-    IN_DIST2,
-    IN_CRUSH1,
-    IN_CRUSH2,
-    CV_CRUSH_RATE,
-    CV_CRUSH_BITS,
+    DIST1_INPUT,
+    DIST2_INPUT,
+    CRUSH1_INPUT,
+    CRUSH2_INPUT,
+    CRUSH_RATE_CV,
+    CRUSH_BITS_CV,
     INPUTS_LEN
   };
   enum Outputs {
-    OUT_DIST1,
-    OUT_DIST2,
-    OUT_CRUSH1,
-    OUT_CRUSH2,
+    DIST1_OUTPUT,
+    DIST2_OUTPUT,
+    CRUSH1_OUTPUT,
+    CRUSH2_OUTPUT,
     OUTPUTS_LEN
   };
   enum Lights {
-    LED1,
-    LED2,
-    LED3,
-    LED4,
-    LED5,
-    LED6,
-    LED7,
-    LED8,
+    DIST1_INPUT_LIGHT,
+    DIST2_INPUT_LIGHT,
+    DIST1_OUTPUT_LIGHT,
+    DIST_CLIP_LIGHT,
+    DIST2_OUTPUT_LIGHT,
+    CRUSH1_OUTPUT_LIGHT,
+    CRUSH_CLOCK_LIGHT,
+    CRUSH2_OUTPUT_LIGHT,
     LIGHTS_LEN
   };
+
+  // Lane-indexed views of the per-lane controls and matching status lights.
+  static const int DIST_GAIN_PARAM[SOLEMN_LANES];
+  static const int DIST_INPUT[SOLEMN_LANES];
+  static const int DIST_OUTPUT[SOLEMN_LANES];
+  static const int CRUSH_INPUT[SOLEMN_LANES];
+  static const int CRUSH_OUTPUT[SOLEMN_LANES];
+  static const int DIST_INPUT_LIGHT[SOLEMN_LANES];
+  static const int DIST_OUTPUT_LIGHT[SOLEMN_LANES];
+  static const int CRUSH_OUTPUT_LIGHT[SOLEMN_LANES];
 
   SolemnDistChannel distState[SOLEMN_LANES][PORT_MAX_CHANNELS];
   SolemnCrushChannel crushState[SOLEMN_LANES][PORT_MAX_CHANNELS];
@@ -95,50 +108,50 @@ struct _SOLEMN : Module {
   _SOLEMN() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configParam(KNOB_DIST, 0.f, 1.f, 0.3f, "Distortion/clip");
-    configParam(KNOB_DIRT, 0.f, 1.f, 0.15f, "Dirt/grit/nonlinearities");
-    configParam(KNOB_CRUSH_RATE, 0.f, 1.f, 0.25f, "Bitcrusher rate reduction");
-    configParam(KNOB_CRUSH_BITS, 0.f, 1.f, 0.4f, "Bitcrusher bit reduction");
+    configParam(DIST_AMOUNT, 0.f, 1.f, 0.3f, "Distortion/clip");
+    configParam(DIRT_AMOUNT, 0.f, 1.f, 0.15f, "Dirt/grit/nonlinearities");
+    configParam(CRUSH_RATE, 0.f, 1.f, 0.25f, "Bitcrusher rate reduction");
+    configParam(CRUSH_BITS, 0.f, 1.f, 0.4f, "Bitcrusher bit reduction");
     // 0-1 knob position, scaled to 0-10x in process().
-    configParam(KNOB_IN1_GAIN, 0.f, 1.f, 0.1f, "Distortion 1 gain (0-10x)");
-    configParam(KNOB_IN2_GAIN, 0.f, 1.f, 0.1f, "Distortion 2 gain (0-10x)");
+    configParam(DIST1_GAIN, 0.f, 1.f, 0.1f, "Distortion 1 gain (0-10x)");
+    configParam(DIST2_GAIN, 0.f, 1.f, 0.1f, "Distortion 2 gain (0-10x)");
 
-    configInput(IN_DIST1, "Audio in 1");
-    configInput(IN_DIST2, "Audio in 2");
-    configInput(IN_CRUSH1, "Bitcrusher input 1 (normalled from distortion 1)");
-    configInput(IN_CRUSH2, "Bitcrusher input 2 (normalled from distortion 2)");
-    configInput(CV_CRUSH_RATE, "Bitcrusher rate CV (0-10 V adds full range)");
-    configInput(CV_CRUSH_BITS, "Bitcrusher bit-depth CV (0-10 V adds full range)");
+    configInput(DIST1_INPUT, "Audio in 1");
+    configInput(DIST2_INPUT, "Audio in 2");
+    configInput(CRUSH1_INPUT, "Bitcrusher input 1 (normalled from distortion 1)");
+    configInput(CRUSH2_INPUT, "Bitcrusher input 2 (normalled from distortion 2)");
+    configInput(CRUSH_RATE_CV, "Bitcrusher rate CV (0-10 V adds full range)");
+    configInput(CRUSH_BITS_CV, "Bitcrusher bit-depth CV (0-10 V adds full range)");
 
-    configOutput(OUT_DIST1, "Distortion 1");
-    configOutput(OUT_DIST2, "Distortion 2");
-    configOutput(OUT_CRUSH1, "Bitcrusher 1");
-    configOutput(OUT_CRUSH2, "Bitcrusher 2");
+    configOutput(DIST1_OUTPUT, "Distortion 1");
+    configOutput(DIST2_OUTPUT, "Distortion 2");
+    configOutput(CRUSH1_OUTPUT, "Bitcrusher 1");
+    configOutput(CRUSH2_OUTPUT, "Bitcrusher 2");
 
-    configLight(LED1, "Distortion input level 1");
-    configLight(LED2, "Distortion input level 2");
-    configLight(LED3, "Distortion output level 1");
-    configLight(LED4, "Distortion clip amount");
-    configLight(LED5, "Distortion output level 2");
-    configLight(LED6, "Bitcrusher output level 1");
-    configLight(LED7, "Bitcrusher sample clock");
-    configLight(LED8, "Bitcrusher output level 2");
+    configLight(DIST1_INPUT_LIGHT, "Distortion input level 1");
+    configLight(DIST2_INPUT_LIGHT, "Distortion input level 2");
+    configLight(DIST1_OUTPUT_LIGHT, "Distortion output level 1");
+    configLight(DIST_CLIP_LIGHT, "Distortion clip amount");
+    configLight(DIST2_OUTPUT_LIGHT, "Distortion output level 2");
+    configLight(CRUSH1_OUTPUT_LIGHT, "Bitcrusher output level 1");
+    configLight(CRUSH_CLOCK_LIGHT, "Bitcrusher sample clock");
+    configLight(CRUSH2_OUTPUT_LIGHT, "Bitcrusher output level 2");
 
     resetState();
   }
 
   void resetState() {
-    distSmooth = params[KNOB_DIST].getValue();
-    dirtSmooth = params[KNOB_DIRT].getValue();
+    distSmooth = params[DIST_AMOUNT].getValue();
+    dirtSmooth = params[DIRT_AMOUNT].getValue();
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
-      gainSmooth[lane] = params[KNOB_IN1_GAIN + lane].getValue();
+      gainSmooth[lane] = params[DIST_GAIN_PARAM[lane]].getValue();
       prevDistChannels[lane] = 0;
       prevCrushChannels[lane] = 0;
       for (int c = 0; c < PORT_MAX_CHANNELS; c++) {
         distState[lane][c] = SolemnDistChannel();
         crushState[lane][c] = SolemnCrushChannel();
-        crushState[lane][c].rateAmount = params[KNOB_CRUSH_RATE].getValue();
-        crushState[lane][c].bitAmount = params[KNOB_CRUSH_BITS].getValue();
+        crushState[lane][c].rateAmount = params[CRUSH_RATE].getValue();
+        crushState[lane][c].bitAmount = params[CRUSH_BITS].getValue();
         crushState[lane][c].holdPhase = 1.f; // capture the first sample immediately
         distOut[lane][c] = 0.f;
       }
@@ -178,8 +191,8 @@ struct _SOLEMN : Module {
     const float dcCoeff = std::exp(-grotto::TWO_PI * SOLEMN_DC_CUTOFF * dt);
 
     // Shared distortion controls, smoothed at audio rate to avoid zipper noise.
-    distSmooth = solemnSmooth(distSmooth, params[KNOB_DIST].getValue(), controlCoeff);
-    dirtSmooth = solemnSmooth(dirtSmooth, params[KNOB_DIRT].getValue(), controlCoeff);
+    distSmooth = solemnSmooth(distSmooth, params[DIST_AMOUNT].getValue(), controlCoeff);
+    dirtSmooth = solemnSmooth(dirtSmooth, params[DIRT_AMOUNT].getValue(), controlCoeff);
 
     const float dist = clamp(distSmooth, 0.f, 1.f);
     const float dirt = clamp(dirtSmooth, 0.f, 1.f);
@@ -199,11 +212,11 @@ struct _SOLEMN : Module {
     float clipAmount = 0.f;
 
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
-      const int inIdx = IN_DIST1 + lane;
-      const int outIdx = OUT_DIST1 + lane;
+      const int inIdx = DIST_INPUT[lane];
+      const int outIdx = DIST_OUTPUT[lane];
       const bool connected = inputs[inIdx].isConnected();
 
-      gainSmooth[lane] = solemnSmooth(gainSmooth[lane], params[KNOB_IN1_GAIN + lane].getValue(), controlCoeff);
+      gainSmooth[lane] = solemnSmooth(gainSmooth[lane], params[DIST_GAIN_PARAM[lane]].getValue(), controlCoeff);
       const float gain = 10.f * clamp(gainSmooth[lane], 0.f, 1.f);
 
       int channels = inputs[inIdx].getChannels();
@@ -249,12 +262,12 @@ struct _SOLEMN : Module {
     }
 
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
-      const int inIdx = IN_CRUSH1 + lane;
-      const int outIdx = OUT_CRUSH1 + lane;
+      const int inIdx = CRUSH_INPUT[lane];
+      const int outIdx = CRUSH_OUTPUT[lane];
       const bool connected = inputs[inIdx].isConnected();
 
       // Unpatched bitcrusher inputs are normalled from the distortion outputs.
-      int channels = connected ? inputs[inIdx].getChannels() : inputs[IN_DIST1 + lane].getChannels();
+      int channels = connected ? inputs[inIdx].getChannels() : inputs[DIST_INPUT[lane]].getChannels();
       channels = clamp(channels, 1, PORT_MAX_CHANNELS);
 
       for (int c = std::max(1, prevCrushChannels[lane]); c < channels; c++)
@@ -262,10 +275,10 @@ struct _SOLEMN : Module {
       prevCrushChannels[lane] = channels;
 
       for (int c = 0; c < channels; c++) {
-        const float cvRate = inputs[CV_CRUSH_RATE].getPolyVoltage(c);
-        const float cvBits = inputs[CV_CRUSH_BITS].getPolyVoltage(c);
-        const float rateTarget = clamp(params[KNOB_CRUSH_RATE].getValue() + cvRate * 0.1f, 0.f, 1.f);
-        const float bitTarget = clamp(params[KNOB_CRUSH_BITS].getValue() + cvBits * 0.1f, 0.f, 1.f);
+        const float cvRate = inputs[CRUSH_RATE_CV].getPolyVoltage(c);
+        const float cvBits = inputs[CRUSH_BITS_CV].getPolyVoltage(c);
+        const float rateTarget = clamp(params[CRUSH_RATE].getValue() + cvRate * SOLEMN_CV_SCALE, 0.f, 1.f);
+        const float bitTarget = clamp(params[CRUSH_BITS].getValue() + cvBits * SOLEMN_CV_SCALE, 0.f, 1.f);
 
         SolemnCrushChannel &cs = crushState[lane][c];
         cs.rateAmount = solemnSmooth(cs.rateAmount, rateTarget, controlCoeff);
@@ -299,18 +312,34 @@ struct _SOLEMN : Module {
       outputs[outIdx].setChannels(channels);
     }
 
-    // LED1/2: distortion input (post gain), LED3/5: distortion output,
-    // LED4: distortion coloration, LED6/8: bitcrusher output, LED7: crush clock.
-    lights[LED1].setSmoothBrightness(clamp(inputPeak[0] * 0.2f, 0.f, 1.f), dt);
-    lights[LED2].setSmoothBrightness(clamp(inputPeak[1] * 0.2f, 0.f, 1.f), dt);
-    lights[LED3].setSmoothBrightness(clamp(distPeak[0] * 0.2f, 0.f, 1.f), dt);
-    lights[LED4].setSmoothBrightness(clamp(clipAmount, 0.f, 1.f), dt);
-    lights[LED5].setSmoothBrightness(clamp(distPeak[1] * 0.2f, 0.f, 1.f), dt);
-    lights[LED6].setSmoothBrightness(clamp(crushPeak[0] * 0.2f, 0.f, 1.f), dt);
-    lights[LED8].setSmoothBrightness(clamp(crushPeak[1] * 0.2f, 0.f, 1.f), dt);
-    lights[LED7].setSmoothBrightness(crushClock, dt);
+    // Per-lane lights show distortion input (post-gain), distortion output,
+    // and bitcrusher output. The clip and clock lights are shared.
+    for (int lane = 0; lane < SOLEMN_LANES; lane++) {
+      lights[DIST_INPUT_LIGHT[lane]].setSmoothBrightness(clamp(inputPeak[lane] * 0.2f, 0.f, 1.f), dt);
+      lights[DIST_OUTPUT_LIGHT[lane]].setSmoothBrightness(clamp(distPeak[lane] * 0.2f, 0.f, 1.f), dt);
+      lights[CRUSH_OUTPUT_LIGHT[lane]].setSmoothBrightness(clamp(crushPeak[lane] * 0.2f, 0.f, 1.f), dt);
+    }
+    lights[DIST_CLIP_LIGHT].setSmoothBrightness(clamp(clipAmount, 0.f, 1.f), dt);
+    lights[CRUSH_CLOCK_LIGHT].setSmoothBrightness(crushClock, dt);
   }
 };
+
+const int _SOLEMN::DIST_GAIN_PARAM[SOLEMN_LANES] = {
+    _SOLEMN::DIST1_GAIN, _SOLEMN::DIST2_GAIN};
+const int _SOLEMN::DIST_INPUT[SOLEMN_LANES] = {
+    _SOLEMN::DIST1_INPUT, _SOLEMN::DIST2_INPUT};
+const int _SOLEMN::DIST_OUTPUT[SOLEMN_LANES] = {
+    _SOLEMN::DIST1_OUTPUT, _SOLEMN::DIST2_OUTPUT};
+const int _SOLEMN::CRUSH_INPUT[SOLEMN_LANES] = {
+    _SOLEMN::CRUSH1_INPUT, _SOLEMN::CRUSH2_INPUT};
+const int _SOLEMN::CRUSH_OUTPUT[SOLEMN_LANES] = {
+    _SOLEMN::CRUSH1_OUTPUT, _SOLEMN::CRUSH2_OUTPUT};
+const int _SOLEMN::DIST_INPUT_LIGHT[SOLEMN_LANES] = {
+    _SOLEMN::DIST1_INPUT_LIGHT, _SOLEMN::DIST2_INPUT_LIGHT};
+const int _SOLEMN::DIST_OUTPUT_LIGHT[SOLEMN_LANES] = {
+    _SOLEMN::DIST1_OUTPUT_LIGHT, _SOLEMN::DIST2_OUTPUT_LIGHT};
+const int _SOLEMN::CRUSH_OUTPUT_LIGHT[SOLEMN_LANES] = {
+    _SOLEMN::CRUSH1_OUTPUT_LIGHT, _SOLEMN::CRUSH2_OUTPUT_LIGHT};
 
 struct _SOLEMNWidget : ModuleWidget {
   _SOLEMNWidget(_SOLEMN *module) {
@@ -324,36 +353,36 @@ struct _SOLEMNWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(90, 166.9), module, _SOLEMN::KNOB_DIST));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(90, 108), module, _SOLEMN::KNOB_DIRT));
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(90, 240.7), module, _SOLEMN::KNOB_CRUSH_RATE));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(90, 301.3), module, _SOLEMN::KNOB_CRUSH_BITS));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(29.7, 52.7), module, _SOLEMN::KNOB_IN1_GAIN));
-    addParam(createParamCentered<Rogan1PWhite>(Vec(150.3, 52.7), module, _SOLEMN::KNOB_IN2_GAIN));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(90, 166.9), module, _SOLEMN::DIST_AMOUNT));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(90, 108), module, _SOLEMN::DIRT_AMOUNT));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(90, 240.7), module, _SOLEMN::CRUSH_RATE));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(90, 301.3), module, _SOLEMN::CRUSH_BITS));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(29.7, 52.7), module, _SOLEMN::DIST1_GAIN));
+    addParam(createParamCentered<Rogan1PWhite>(Vec(150.3, 52.7), module, _SOLEMN::DIST2_GAIN));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(29.7, 108), module, _SOLEMN::IN_DIST1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(150.3, 108), module, _SOLEMN::IN_DIST2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(29.7, 218.4), module, _SOLEMN::IN_CRUSH1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(150.3, 218.4), module, _SOLEMN::IN_CRUSH2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(29.7, 273.7), module, _SOLEMN::CV_CRUSH_RATE));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(150.3, 273.7), module, _SOLEMN::CV_CRUSH_BITS));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(29.7, 108), module, _SOLEMN::DIST1_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(150.3, 108), module, _SOLEMN::DIST2_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(29.7, 218.4), module, _SOLEMN::CRUSH1_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(150.3, 218.4), module, _SOLEMN::CRUSH2_INPUT));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(29.7, 273.7), module, _SOLEMN::CRUSH_RATE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(150.3, 273.7), module, _SOLEMN::CRUSH_BITS_CV));
 
     /* OUTPUTS */
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(29.7, 163.2), module, _SOLEMN::OUT_DIST1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(150.3, 163.2), module, _SOLEMN::OUT_DIST2));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(29.7, 328.9), module, _SOLEMN::OUT_CRUSH1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(150.3, 328.9), module, _SOLEMN::OUT_CRUSH2));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(29.7, 163.2), module, _SOLEMN::DIST1_OUTPUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(150.3, 163.2), module, _SOLEMN::DIST2_OUTPUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(29.7, 328.9), module, _SOLEMN::CRUSH1_OUTPUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(150.3, 328.9), module, _SOLEMN::CRUSH2_OUTPUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 78.3), module, _SOLEMN::LED1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 78.3), module, _SOLEMN::LED2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 190.8), module, _SOLEMN::LED3));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(90, 203.8), module, _SOLEMN::LED4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 190.8), module, _SOLEMN::LED5));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 303.4), module, _SOLEMN::LED6));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(90, 333.9), module, _SOLEMN::LED7));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 303.4), module, _SOLEMN::LED8));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 78.3), module, _SOLEMN::DIST1_INPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 78.3), module, _SOLEMN::DIST2_INPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 190.8), module, _SOLEMN::DIST1_OUTPUT_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(90, 203.8), module, _SOLEMN::DIST_CLIP_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 190.8), module, _SOLEMN::DIST2_OUTPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 303.4), module, _SOLEMN::CRUSH1_OUTPUT_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(90, 333.9), module, _SOLEMN::CRUSH_CLOCK_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 303.4), module, _SOLEMN::CRUSH2_OUTPUT_LIGHT));
   }
 };
 

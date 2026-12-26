@@ -1,9 +1,12 @@
+#pragma once
+
 #include <rack.hpp>
 
 using namespace rack;
 
 extern Plugin *pluginInstance;
 
+// Each model is defined in its module's .cpp and registered in plugin.cpp.
 extern Model *model_BASIN;
 extern Model *model_CAIRN;
 extern Model *model_CRICKET;

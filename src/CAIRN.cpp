@@ -3,68 +3,80 @@
  */
 #include "plugin.hpp"
 
+namespace {
+
+constexpr int CAIRN_STAGES = 8;
+constexpr int CAIRN_STATES = 1 << CAIRN_STAGES;
+constexpr int CAIRN_STATE_MASK = CAIRN_STATES - 1;
+
+} // namespace
+
 struct _CAIRN : Module {
   enum Inputs {
-    CLOCK,
-    DATA,
+    CLOCK_IN,
+    DATA_IN,
     INPUTS_LEN
   };
   enum Outputs {
-    OUT1,
-    OUT2,
-    OUT3,
-    OUT4,
-    OUT5,
-    OUT6,
-    OUT7,
-    OUT8,
-    STEPPED,
+    STAGE1_OUT,
+    STAGE2_OUT,
+    STAGE3_OUT,
+    STAGE4_OUT,
+    STAGE5_OUT,
+    STAGE6_OUT,
+    STAGE7_OUT,
+    STAGE8_OUT,
+    STEPPED_OUT,
     OUTPUTS_LEN
   };
   enum Lights {
-    LED1,
-    LED2,
-    LED3,
-    LED4,
-    LED5,
-    LED6,
-    LED7,
-    LED8,
+    STAGE1_LIGHT,
+    STAGE2_LIGHT,
+    STAGE3_LIGHT,
+    STAGE4_LIGHT,
+    STAGE5_LIGHT,
+    STAGE6_LIGHT,
+    STAGE7_LIGHT,
+    STAGE8_LIGHT,
     LIGHTS_LEN
   };
 
+  static_assert(STEPPED_OUT == CAIRN_STAGES, "One data output per stage");
+  static_assert(LIGHTS_LEN == CAIRN_STAGES, "One light per stage");
+
+  // One shift history per channel: bit 0 is newest, bit 7 is oldest.
   uint8_t state[PORT_MAX_CHANNELS] = {};
   dsp::SchmittTrigger clockTrigger[PORT_MAX_CHANNELS];
-  // Precomputed bipolar 8-bit DAC values: bit i has an exponential weight of 2^i.
-  float steppedTable[256] = {};
+  // Bipolar voltage for every possible 8-bit register state.
+  float steppedVoltages[CAIRN_STATES] = {};
 
   _CAIRN() {
     config(0, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    configInput(CLOCK, "CLOCK");
-    configInput(DATA, "DATA");
+    configInput(CLOCK_IN, "CLOCK");
+    configInput(DATA_IN, "DATA");
 
-    configOutput(OUT1, "Data 1");
-    configOutput(OUT2, "Data 2");
-    configOutput(OUT3, "Data 3");
-    configOutput(OUT4, "Data 4");
-    configOutput(OUT5, "Data 5");
-    configOutput(OUT6, "Data 6");
-    configOutput(OUT7, "Data 7");
-    configOutput(OUT8, "Data 8");
-    configOutput(STEPPED, "Stepped");
+    configOutput(STAGE1_OUT, "Data 1");
+    configOutput(STAGE2_OUT, "Data 2");
+    configOutput(STAGE3_OUT, "Data 3");
+    configOutput(STAGE4_OUT, "Data 4");
+    configOutput(STAGE5_OUT, "Data 5");
+    configOutput(STAGE6_OUT, "Data 6");
+    configOutput(STAGE7_OUT, "Data 7");
+    configOutput(STAGE8_OUT, "Data 8");
+    configOutput(STEPPED_OUT, "Stepped");
 
-    configLight(LED1, "Data 1");
-    configLight(LED2, "Data 2");
-    configLight(LED3, "Data 3");
-    configLight(LED4, "Data 4");
-    configLight(LED5, "Data 5");
-    configLight(LED6, "Data 6");
-    configLight(LED7, "Data 7");
-    configLight(LED8, "Data 8");
+    configLight(STAGE1_LIGHT, "Data 1");
+    configLight(STAGE2_LIGHT, "Data 2");
+    configLight(STAGE3_LIGHT, "Data 3");
+    configLight(STAGE4_LIGHT, "Data 4");
+    configLight(STAGE5_LIGHT, "Data 5");
+    configLight(STAGE6_LIGHT, "Data 6");
+    configLight(STAGE7_LIGHT, "Data 7");
+    configLight(STAGE8_LIGHT, "Data 8");
 
-    for (int s = 0; s < 256; s++) {
-      steppedTable[s] = -5.f + 10.f * (float)s / 255.f;
+    for (int s = 0; s < CAIRN_STATES; s++) {
+      steppedVoltages[s] = -5.f + 10.f * (float)s / (CAIRN_STATES - 1);
     }
   }
 
@@ -77,32 +89,32 @@ struct _CAIRN : Module {
   }
 
   void process(const ProcessArgs &args) override {
-    int channels = 1;
-    channels = std::max(channels, inputs[CLOCK].getChannels());
-    channels = std::max(channels, inputs[DATA].getChannels());
-    channels = std::min(channels, PORT_MAX_CHANNELS);
+    const int channels = clamp(std::max(inputs[CLOCK_IN].getChannels(), inputs[DATA_IN].getChannels()),
+                               1, PORT_MAX_CHANNELS);
 
     for (int c = 0; c < channels; c++) {
-      if (clockTrigger[c].process(inputs[CLOCK].getVoltage(c), 0.1f, 1.f)) {
-        uint8_t dataBit = inputs[DATA].getVoltage(c) > 1.f ? 1 : 0;
-        state[c] = (uint8_t)(((state[c] << 1) | dataBit) & 0xFF);
+      if (clockTrigger[c].process(inputs[CLOCK_IN].getVoltage(c), 0.1f, 1.f)) {
+        const uint8_t dataBit = inputs[DATA_IN].getVoltage(c) > 1.f ? 1 : 0;
+        state[c] = (uint8_t)(((state[c] << 1) | dataBit) & CAIRN_STATE_MASK);
       }
     }
 
-    for (int i = 0; i < STEPPED; i++) {
-      outputs[i].setChannels(channels);
+    // Outputs expose the register bits from newest (bit 0) to oldest (bit 7).
+    for (int stage = 0; stage < CAIRN_STAGES; stage++) {
+      outputs[stage].setChannels(channels);
       for (int c = 0; c < channels; c++) {
-        outputs[i].setVoltage(((state[c] >> i) & 1) ? 10.f : 0.f, c);
+        outputs[stage].setVoltage(((state[c] >> stage) & 1) ? 10.f : 0.f, c);
       }
     }
 
-    outputs[STEPPED].setChannels(channels);
+    outputs[STEPPED_OUT].setChannels(channels);
     for (int c = 0; c < channels; c++) {
-      outputs[STEPPED].setVoltage(steppedTable[state[c]], c);
+      outputs[STEPPED_OUT].setVoltage(steppedVoltages[state[c]], c);
     }
 
-    for (int i = 0; i < LIGHTS_LEN; i++) {
-      lights[i].setBrightness(((state[0] >> i) & 1) ? 1.f : 0.f);
+    // The panel LEDs mirror channel 1 only.
+    for (int stage = 0; stage < CAIRN_STAGES; stage++) {
+      lights[stage].setBrightness(((state[0] >> stage) & 1) ? 1.f : 0.f);
     }
   }
 };
@@ -117,29 +129,29 @@ struct _CAIRNWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::CLOCK));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 81.7), module, _CAIRN::DATA));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 115.3), module, _CAIRN::CLOCK_IN));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(22.5, 81.7), module, _CAIRN::DATA_IN));
 
     /* OUTPUTS */
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 170.3), module, _CAIRN::OUT1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 194), module, _CAIRN::OUT2));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 217.7), module, _CAIRN::OUT3));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 241.4), module, _CAIRN::OUT4));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 265.1), module, _CAIRN::OUT5));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 288.8), module, _CAIRN::OUT6));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 312.5), module, _CAIRN::OUT7));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 336.2), module, _CAIRN::OUT8));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::STEPPED));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 170.3), module, _CAIRN::STAGE1_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 194), module, _CAIRN::STAGE2_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 217.7), module, _CAIRN::STAGE3_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 241.4), module, _CAIRN::STAGE4_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 265.1), module, _CAIRN::STAGE5_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 288.8), module, _CAIRN::STAGE6_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(28.8, 312.5), module, _CAIRN::STAGE7_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(16.9, 336.2), module, _CAIRN::STAGE8_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(22.5, 48), module, _CAIRN::STEPPED_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 185.2), module, _CAIRN::LED1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 179.2), module, _CAIRN::LED2));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 232.6), module, _CAIRN::LED3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 226.6), module, _CAIRN::LED4));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 280), module, _CAIRN::LED5));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 274), module, _CAIRN::LED6));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 327.4), module, _CAIRN::LED7));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 321.4), module, _CAIRN::LED8));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 185.2), module, _CAIRN::STAGE1_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 179.2), module, _CAIRN::STAGE2_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 232.6), module, _CAIRN::STAGE3_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 226.6), module, _CAIRN::STAGE4_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 280), module, _CAIRN::STAGE5_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 274), module, _CAIRN::STAGE6_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(37.6, 327.4), module, _CAIRN::STAGE7_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(8.1, 321.4), module, _CAIRN::STAGE8_LIGHT));
   }
 };
 

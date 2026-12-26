@@ -20,97 +20,89 @@
 namespace {
 
 constexpr int BASIN_VOICES = 4;
-constexpr int BASIN_CENTERS = 6;
 
 } // namespace
 
 struct _BASIN : Module {
+  // These IDs are persisted in saved Rack patches. Keep their numeric values
+  // stable; the declaration order follows the panel, not the A/B/C/D voices.
   enum Params {
-    KNOB1,
-    KNOB2,
-    KNOB3,
-    KNOB4,
-    KNOB5,
-    KNOB6,
-    KNOB7,
-    KNOB8,
-    KNOB9,
-    KNOB10,
-    KNOB11,
-    KNOB12,
-    BASINKNOB,
-    MODSW1,
-    MODSW2,
-    MODSW3,
-    MODSW4,
+    A_PHASE,
+    A_RATE,
+    A_LEVEL,
+    B_PHASE,
+    B_RATE,
+    B_LEVEL,
+    D_PHASE,
+    D_RATE,
+    D_LEVEL,
+    C_PHASE,
+    C_RATE,
+    C_LEVEL,
+    BASIN_KNOB,
+    A_MOD,
+    B_MOD,
+    D_MOD,
+    C_MOD,
     PARAMS_LEN
   };
   enum Inputs {
-    CV1,
-    CV2,
-    CV3,
-    CV4,
-    CV5,
-    CV6,
-    CV7,
-    CV8,
-    CV9,
-    CV10,
-    CV11,
-    CV12,
-    CVBASIN,
-    CVRESET,
+    A_PHASE_CV,
+    A_LEVEL_CV,
+    B_LEVEL_CV,
+    B_PHASE_CV,
+    A_RATE_CV,
+    B_RATE_CV,
+    D_RATE_CV,
+    C_RATE_CV,
+    D_PHASE_CV,
+    D_LEVEL_CV,
+    C_LEVEL_CV,
+    C_PHASE_CV,
+    BASIN_CV,
+    RESET_CV,
     INPUTS_LEN
   };
   enum Outputs {
-    OUT1,
-    OUT2,
-    OUT3,
-    OUT4,
-    OUT5,
-    OUT6,
-    OUT7,
-    OUT8,
-    OUT9,
-    OUT10,
+    A_OUT,
+    B_OUT,
+    AB_SUM_OUT,
+    AD_SUM_OUT,
+    AC_RING_OUT,
+    BD_RING_OUT,
+    BC_SUM_OUT,
+    CD_SUM_OUT,
+    D_OUT,
+    C_OUT,
     OUTPUTS_LEN
   };
   enum Lights {
-    LED1,
-    LED2,
-    LED3,
-    LED4,
-    LED5,
-    LED6,
-    LED7,
-    LED8,
-    LED9,
-    LED10,
+    A_LEVEL_LIGHT,
+    B_LEVEL_LIGHT,
+    AB_SUM_LIGHT,
+    BD_RING_LIGHT,
+    AD_SUM_LIGHT,
+    BC_SUM_LIGHT,
+    AC_RING_LIGHT,
+    CD_SUM_LIGHT,
+    D_LEVEL_LIGHT,
+    C_LEVEL_LIGHT,
     LIGHTS_LEN
   };
 
-  struct VoiceMap {
-    int rateParam;
-    int phaseParam;
-    int levelParam;
-    int modSwitch;
-    int rateCv;
-    int phaseCv;
-    int levelCv;
-    int output;
-    int led;
-  };
+  enum Voice { VOICE_A, VOICE_B, VOICE_C, VOICE_D };
 
-  struct CenterMap {
-    int a;
-    int b;
-    bool ringMod;
-    int output;
-    int led;
-  };
-
-  static const VoiceMap VOICE_MAP[BASIN_VOICES];
-  static const CenterMap CENTER_MAP[BASIN_CENTERS];
+  // Rack numbers controls in panel order, not voice order. These lists put
+  // the relevant IDs into A, B, C, D order for the processing loops.
+  static const int RATE_PARAM[BASIN_VOICES];
+  static const int PHASE_PARAM[BASIN_VOICES];
+  static const int LEVEL_PARAM[BASIN_VOICES];
+  static const int MOD_SWITCH[BASIN_VOICES];
+  static const int RATE_CV[BASIN_VOICES];
+  static const int PHASE_CV[BASIN_VOICES];
+  static const int LEVEL_CV[BASIN_VOICES];
+  static const int VOICE_OUT[BASIN_VOICES];
+  static const int VOICE_LIGHT[BASIN_VOICES];
 
   float phase[BASIN_VOICES] = {};
   float lastWave[BASIN_VOICES] = {};
@@ -122,37 +114,35 @@ struct _BASIN : Module {
 
     static const char *voiceName[BASIN_VOICES] = {"A", "B", "C", "D"};
     for (int v = 0; v < BASIN_VOICES; v++) {
-      const VoiceMap &map = VOICE_MAP[v];
       std::string n = voiceName[v];
-      configParam(map.rateParam, -12.f, 4.f, 0.f, n + " rate", " Hz", 2.f, dsp::FREQ_C4);
-      configParam(map.phaseParam, 0.f, 360.f, 0.f, n + " phase", " deg");
-      configParam(map.levelParam, 0.f, 2.f, 1.f, n + " level", "x");
-      configSwitch(map.modSwitch, 0.f, 2.f, 1.f, n + " mod", {"Phase", "Off", "Amp"});
+      configParam(RATE_PARAM[v], -12.f, 4.f, 0.f, n + " rate", " Hz", 2.f, dsp::FREQ_C4);
+      configParam(PHASE_PARAM[v], 0.f, 360.f, 0.f, n + " phase", " deg");
+      configParam(LEVEL_PARAM[v], 0.f, 2.f, 1.f, n + " level", "x");
+      configSwitch(MOD_SWITCH[v], 0.f, 2.f, 1.f, n + " mod", {"Phase", "Off", "Amp"});
       if (v == 0)
-        configInput(map.rateCv, n + " rate CV (1V/oct)");
+        configInput(RATE_CV[v], n + " rate CV (1V/oct)");
       else
-        configInput(map.rateCv, n + " rate CV (1V/oct, normalled to A)");
-      configInput(map.phaseCv, n + " phase CV (10V = 360 deg)");
-      configInput(map.levelCv, n + " level CV (+/-5V = +/-1x, normalled +5V)");
-      configOutput(map.output, n + " voice");
-      configLight(map.led, n + " level");
+        configInput(RATE_CV[v], n + " rate CV (1V/oct, normalled to A)");
+      configInput(PHASE_CV[v], n + " phase CV (10V = 360 deg)");
+      configInput(LEVEL_CV[v], n + " level CV (+/-5V = +/-1x, normalled +5V)");
+      configOutput(VOICE_OUT[v], n + " voice");
+      configLight(VOICE_LIGHT[v], n + " level");
     }
 
-    configParam(BASINKNOB, 0.f, 100.f, 0.f, "Basin", "%");
-    configInput(CVBASIN, "Basin CV (10V = 100%)");
-    configInput(CVRESET, "Reset/Sync");
+    configParam(BASIN_KNOB, 0.f, 100.f, 0.f, "Basin", "%");
+    configInput(BASIN_CV, "Basin CV (10V = 100%)");
+    configInput(RESET_CV, "Reset/Sync");
 
-    static const char *pairName[BASIN_CENTERS] = {
-        "A+B sum (top)",
-        "A+D sum (left)",
-        "A+C ringmod (diag, tl<->br)",
-        "B+D ringmod (diag, tr<->bl)",
-        "B+C sum (right)",
-        "C+D sum (bottom)"};
-    for (int i = 0; i < BASIN_CENTERS; i++) {
-      configOutput(CENTER_MAP[i].output, pairName[i]);
-      configLight(CENTER_MAP[i].led, pairName[i]);
-    }
+    auto configCenter = [this](const char *name, int output, int light) {
+      configOutput(output, name);
+      configLight(light, name);
+    };
+    configCenter("A+B sum (top)", AB_SUM_OUT, AB_SUM_LIGHT);
+    configCenter("A+D sum (left)", AD_SUM_OUT, AD_SUM_LIGHT);
+    configCenter("A+C ringmod (diag, tl<->br)", AC_RING_OUT, AC_RING_LIGHT);
+    configCenter("B+D ringmod (diag, tr<->bl)", BD_RING_OUT, BD_RING_LIGHT);
+    configCenter("B+C sum (right)", BC_SUM_OUT, BC_SUM_LIGHT);
+    configCenter("C+D sum (bottom)", CD_SUM_OUT, CD_SUM_LIGHT);
   }
 
   void onReset(const ResetEvent &e) override {
@@ -183,26 +173,25 @@ struct _BASIN : Module {
 
     int mod[BASIN_VOICES];
     for (int v = 0; v < BASIN_VOICES; v++)
-      mod[v] = clamp((int)std::round(params[VOICE_MAP[v].modSwitch].getValue()), 0, 2);
+      mod[v] = clamp((int)std::round(params[MOD_SWITCH[v]].getValue()), 0, 2);
 
-    float basinTarget = params[BASINKNOB].getValue() * 0.01f + inputs[CVBASIN].getVoltage() * 0.1f;
+    float basinTarget = params[BASIN_KNOB].getValue() * 0.01f + inputs[BASIN_CV].getVoltage() * 0.1f;
     basinTarget = clamp(basinTarget, 0.f, 1.f);
     smoothBasin += (basinTarget - smoothBasin) * std::min(1.f, args.sampleTime * 30.f);
     smoothBasin = clamp(smoothBasin, 0.f, 1.f);
     float basin = smoothBasin;
     float foldGain = 1.f + 4.f * basin;
-    bool sync = syncTrigger.process(inputs[CVRESET].getVoltage(), 0.1f, 1.f);
+    bool sync = syncTrigger.process(inputs[RESET_CV].getVoltage(), 0.1f, 1.f);
 
     float freq[BASIN_VOICES], step[BASIN_VOICES], phaseOffset[BASIN_VOICES], level[BASIN_VOICES], modSignal[BASIN_VOICES];
 
     for (int v = 0; v < BASIN_VOICES; v++) {
-      const VoiceMap &map = VOICE_MAP[v];
       // Rate: knob in octaves above C4 + 1 V/oct CV. B, C and D inherit
       // A's rate CV unless they have their own cable.
-      float rateCv = inputs[map.rateCv].getVoltage();
-      if (v > 0 && !inputs[map.rateCv].isConnected())
-        rateCv = inputs[VOICE_MAP[0].rateCv].getVoltage();
-      float rate = params[map.rateParam].getValue() + rateCv;
+      float rateCv = inputs[RATE_CV[v]].getVoltage();
+      if (v > 0 && !inputs[RATE_CV[v]].isConnected())
+        rateCv = inputs[RATE_CV[VOICE_A]].getVoltage();
+      float rate = params[RATE_PARAM[v]].getValue() + rateCv;
       rate = clamp(rate, -48.f, 4.f);
       float f = dsp::FREQ_C4 * std::exp2(rate);
       f = clamp(f, 1e-4f, maxFreq);
@@ -210,13 +199,13 @@ struct _BASIN : Module {
       step[v] = f * args.sampleTime;
 
       // Phase: knob degrees + 36 degrees per volt of CV, kept in turns.
-      float degrees = params[map.phaseParam].getValue() + inputs[map.phaseCv].getVoltage() * 36.f;
+      float degrees = params[PHASE_PARAM[v]].getValue() + inputs[PHASE_CV[v]].getVoltage() * 36.f;
       phaseOffset[v] = degrees * (1.f / 360.f);
 
       // Level attenuverter: the knob scales a bipolar CV. The CV is
       // normalled to +5V, so an unpatched input leaves the knob in charge.
-      float levelCv = inputs[map.levelCv].getNormalVoltage(5.f) * 0.2f;
-      float l = params[map.levelParam].getValue() * levelCv;
+      float levelCv = inputs[LEVEL_CV[v]].getNormalVoltage(5.f) * 0.2f;
+      float l = params[LEVEL_PARAM[v]].getValue() * levelCv;
       level[v] = clamp(l, -2.f, 2.f);
 
       // Normalled link: each quadrant listens to the previous quadrant's
@@ -256,7 +245,6 @@ struct _BASIN : Module {
 
     float wave[BASIN_VOICES];
     for (int v = 0; v < BASIN_VOICES; v++) {
-      const VoiceMap &map = VOICE_MAP[v];
       float p = phase[v];
       p -= std::floor(p);
       phase[v] = p;
@@ -274,56 +262,58 @@ struct _BASIN : Module {
         w *= 0.5f + 0.5f * modSignal[v];
       wave[v] = w;
       lastWave[v] = w;
-      outputs[map.output].setVoltage(5.f * wave[v]);
-      lightMax[map.led] = std::max(lightMax[map.led], std::min(1.f, std::fabs(wave[v])));
+      outputs[VOICE_OUT[v]].setVoltage(5.f * wave[v]);
+      lightMax[VOICE_LIGHT[v]] = std::max(lightMax[VOICE_LIGHT[v]], std::min(1.f, std::fabs(wave[v])));
     }
 
     // Six center mixes (additive edges, ring-modulated diagonals), folded
     // by the Basin macro. Normalize the folder input by the pair's level so
     // zero Basin stays clean at any attenuverter setting.
-    for (int i = 0; i < BASIN_CENTERS; i++) {
-      const CenterMap &map = CENTER_MAP[i];
-      float a = wave[map.a];
-      float b = wave[map.b];
-      float la = level[map.a];
-      float lb = level[map.b];
+    auto processCenter = [&](int a, int b, bool ringMod, int output, int light) {
+      float la = level[a];
+      float lb = level[b];
       float y, scale;
-      if (!map.ringMod) {
-        y = 0.5f * (a + b);
+      if (!ringMod) {
+        y = 0.5f * (wave[a] + wave[b]);
         scale = std::max(std::fabs(la), std::fabs(lb));
       } else {
-        y = a * b;
+        y = wave[a] * wave[b];
         scale = std::fabs(la * lb);
       }
       y = scale > 0.f ? wavefold(y / scale, foldGain) * scale : 0.f;
-      outputs[map.output].setVoltage(5.f * y);
-      lightMax[map.led] = std::max(lightMax[map.led], std::min(1.f, std::fabs(y)));
-    }
+      outputs[output].setVoltage(5.f * y);
+      lightMax[light] = std::max(lightMax[light], std::min(1.f, std::fabs(y)));
+    };
+    processCenter(VOICE_A, VOICE_B, false, AB_SUM_OUT, AB_SUM_LIGHT);
+    processCenter(VOICE_A, VOICE_D, false, AD_SUM_OUT, AD_SUM_LIGHT);
+    processCenter(VOICE_A, VOICE_C, true, AC_RING_OUT, AC_RING_LIGHT);
+    processCenter(VOICE_B, VOICE_D, true, BD_RING_OUT, BD_RING_LIGHT);
+    processCenter(VOICE_B, VOICE_C, false, BC_SUM_OUT, BC_SUM_LIGHT);
+    processCenter(VOICE_C, VOICE_D, false, CD_SUM_OUT, CD_SUM_LIGHT);
 
     for (int i = 0; i < LIGHTS_LEN; i++)
       lights[i].setSmoothBrightness(lightMax[i], args.sampleTime);
   }
 };
 
-const _BASIN::VoiceMap _BASIN::VOICE_MAP[BASIN_VOICES] = {
-    {_BASIN::KNOB2, _BASIN::KNOB1, _BASIN::KNOB3, _BASIN::MODSW1,
-     _BASIN::CV5, _BASIN::CV1, _BASIN::CV2, _BASIN::OUT1, _BASIN::LED1},
-    {_BASIN::KNOB5, _BASIN::KNOB4, _BASIN::KNOB6, _BASIN::MODSW2,
-     _BASIN::CV6, _BASIN::CV4, _BASIN::CV3, _BASIN::OUT2, _BASIN::LED2},
-    {_BASIN::KNOB11, _BASIN::KNOB10, _BASIN::KNOB12, _BASIN::MODSW4,
-     _BASIN::CV8, _BASIN::CV12, _BASIN::CV11, _BASIN::OUT10, _BASIN::LED10},
-    {_BASIN::KNOB8, _BASIN::KNOB7, _BASIN::KNOB9, _BASIN::MODSW3,
-     _BASIN::CV7, _BASIN::CV9, _BASIN::CV10, _BASIN::OUT9, _BASIN::LED9},
-};
-
-const _BASIN::CenterMap _BASIN::CENTER_MAP[BASIN_CENTERS] = {
-    {0, 1, false, _BASIN::OUT3, _BASIN::LED3},
-    {0, 3, false, _BASIN::OUT4, _BASIN::LED5},
-    {0, 2, true, _BASIN::OUT5, _BASIN::LED7},
-    {1, 3, true, _BASIN::OUT6, _BASIN::LED4},
-    {1, 2, false, _BASIN::OUT7, _BASIN::LED6},
-    {2, 3, false, _BASIN::OUT8, _BASIN::LED8},
-};
+const int _BASIN::RATE_PARAM[BASIN_VOICES] = {
+    _BASIN::A_RATE, _BASIN::B_RATE, _BASIN::C_RATE, _BASIN::D_RATE};
+const int _BASIN::PHASE_PARAM[BASIN_VOICES] = {
+    _BASIN::A_PHASE, _BASIN::B_PHASE, _BASIN::C_PHASE, _BASIN::D_PHASE};
+const int _BASIN::LEVEL_PARAM[BASIN_VOICES] = {
+    _BASIN::A_LEVEL, _BASIN::B_LEVEL, _BASIN::C_LEVEL, _BASIN::D_LEVEL};
+const int _BASIN::MOD_SWITCH[BASIN_VOICES] = {
+    _BASIN::A_MOD, _BASIN::B_MOD, _BASIN::C_MOD, _BASIN::D_MOD};
+const int _BASIN::RATE_CV[BASIN_VOICES] = {
+    _BASIN::A_RATE_CV, _BASIN::B_RATE_CV, _BASIN::C_RATE_CV, _BASIN::D_RATE_CV};
+const int _BASIN::PHASE_CV[BASIN_VOICES] = {
+    _BASIN::A_PHASE_CV, _BASIN::B_PHASE_CV, _BASIN::C_PHASE_CV, _BASIN::D_PHASE_CV};
+const int _BASIN::LEVEL_CV[BASIN_VOICES] = {
+    _BASIN::A_LEVEL_CV, _BASIN::B_LEVEL_CV, _BASIN::C_LEVEL_CV, _BASIN::D_LEVEL_CV};
+const int _BASIN::VOICE_OUT[BASIN_VOICES] = {
+    _BASIN::A_OUT, _BASIN::B_OUT, _BASIN::C_OUT, _BASIN::D_OUT};
+const int _BASIN::VOICE_LIGHT[BASIN_VOICES] = {
+    _BASIN::A_LEVEL_LIGHT, _BASIN::B_LEVEL_LIGHT, _BASIN::C_LEVEL_LIGHT, _BASIN::D_LEVEL_LIGHT};
 
 struct _BASINWidget : ModuleWidget {
   _BASINWidget(_BASIN *module) {
@@ -337,69 +327,69 @@ struct _BASINWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan2PWhite>(Vec(57.2, 73.9), module, _BASIN::KNOB1));
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(38.2, 133.6), module, _BASIN::KNOB2));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(117.7, 119.8), module, _BASIN::KNOB3));
+    addParam(createParamCentered<Rogan2PWhite>(Vec(57.2, 73.9), module, _BASIN::A_PHASE));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(38.2, 133.6), module, _BASIN::A_RATE));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(117.7, 119.8), module, _BASIN::A_LEVEL));
 
-    addParam(createParamCentered<Rogan2PWhite>(Vec(274.6, 73.9), module, _BASIN::KNOB4));
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(293.6, 133.6), module, _BASIN::KNOB5));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(212.3, 119.8), module, _BASIN::KNOB6));
+    addParam(createParamCentered<Rogan2PWhite>(Vec(274.6, 73.9), module, _BASIN::B_PHASE));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(293.6, 133.6), module, _BASIN::B_RATE));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(212.3, 119.8), module, _BASIN::B_LEVEL));
 
-    addParam(createParamCentered<Rogan2PWhite>(Vec(57.2, 306.1), module, _BASIN::KNOB7));
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(38.2, 246.4), module, _BASIN::KNOB8));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(117.7, 260.6), module, _BASIN::KNOB9));
+    addParam(createParamCentered<Rogan2PWhite>(Vec(57.2, 306.1), module, _BASIN::D_PHASE));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(38.2, 246.4), module, _BASIN::D_RATE));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(117.7, 260.6), module, _BASIN::D_LEVEL));
 
-    addParam(createParamCentered<Rogan2PWhite>(Vec(274.6, 306.1), module, _BASIN::KNOB10));
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(293.6, 246.4), module, _BASIN::KNOB11));
-    addParam(createParamCentered<Rogan1PSWhite>(Vec(212.3, 260.6), module, _BASIN::KNOB12));
+    addParam(createParamCentered<Rogan2PWhite>(Vec(274.6, 306.1), module, _BASIN::C_PHASE));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(293.6, 246.4), module, _BASIN::C_RATE));
+    addParam(createParamCentered<Rogan1PSWhite>(Vec(212.3, 260.6), module, _BASIN::C_LEVEL));
 
-    addParam(createParamCentered<Rogan5PSGray>(Vec(165, 190), module, _BASIN::BASINKNOB));
+    addParam(createParamCentered<Rogan5PSGray>(Vec(165, 190), module, _BASIN::BASIN_KNOB));
 
     /* SWITCHES */
-    addParam(createParamCentered<CKSSThree>((Vec(79.3, 111.9)), module, _BASIN::MODSW1));
-    addParam(createParamCentered<CKSSThree>((Vec(252.6, 111.9)), module, _BASIN::MODSW2));
-    addParam(createParamCentered<CKSSThree>((Vec(79.3, 266)), module, _BASIN::MODSW3));
-    addParam(createParamCentered<CKSSThree>((Vec(252.6, 266)), module, _BASIN::MODSW4));
+    addParam(createParamCentered<CKSSThree>((Vec(79.3, 111.9)), module, _BASIN::A_MOD));
+    addParam(createParamCentered<CKSSThree>((Vec(252.6, 111.9)), module, _BASIN::B_MOD));
+    addParam(createParamCentered<CKSSThree>((Vec(79.3, 266)), module, _BASIN::D_MOD));
+    addParam(createParamCentered<CKSSThree>((Vec(252.6, 266)), module, _BASIN::C_MOD));
 
     /* INPUTS */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.9, 48), module, _BASIN::CV1));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(149.4, 88), module, _BASIN::CV2));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(180.6, 88), module, _BASIN::CV3));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(165, 62), module, _BASIN::CVRESET));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(228.1, 48), module, _BASIN::CV4));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(86, 155.3), module, _BASIN::CV5));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(245.8, 155.3), module, _BASIN::CV6));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(86, 224.7), module, _BASIN::CV7));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(245.8, 224.7), module, _BASIN::CV8));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.9, 332), module, _BASIN::CV9));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(149.4, 292), module, _BASIN::CV10));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(180.6, 292), module, _BASIN::CV11));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(228.1, 332), module, _BASIN::CV12));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(165, 320), module, _BASIN::CVBASIN));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.9, 48), module, _BASIN::A_PHASE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(149.4, 88), module, _BASIN::A_LEVEL_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(180.6, 88), module, _BASIN::B_LEVEL_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(165, 62), module, _BASIN::RESET_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(228.1, 48), module, _BASIN::B_PHASE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(86, 155.3), module, _BASIN::A_RATE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(245.8, 155.3), module, _BASIN::B_RATE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(86, 224.7), module, _BASIN::D_RATE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(245.8, 224.7), module, _BASIN::C_RATE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(101.9, 332), module, _BASIN::D_PHASE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(149.4, 292), module, _BASIN::D_LEVEL_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(180.6, 292), module, _BASIN::C_LEVEL_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(228.1, 332), module, _BASIN::C_PHASE_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(165, 320), module, _BASIN::BASIN_CV));
 
     /* OUTPUTS */
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(133.4, 48), module, _BASIN::OUT1));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(196.6, 48), module, _BASIN::OUT2));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(165, 139.3), module, _BASIN::OUT3));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(55.4, 190), module, _BASIN::OUT4));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(122.2, 190), module, _BASIN::OUT5));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(207.8, 190), module, _BASIN::OUT6));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(274.6, 190), module, _BASIN::OUT7));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(165, 240.7), module, _BASIN::OUT8));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(133.4, 332), module, _BASIN::OUT9));
-    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(196.6, 332), module, _BASIN::OUT10));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(133.4, 48), module, _BASIN::A_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(196.6, 48), module, _BASIN::B_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(165, 139.3), module, _BASIN::AB_SUM_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(55.4, 190), module, _BASIN::AD_SUM_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(122.2, 190), module, _BASIN::AC_RING_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(207.8, 190), module, _BASIN::BD_RING_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(274.6, 190), module, _BASIN::BC_SUM_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(165, 240.7), module, _BASIN::CD_SUM_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(133.4, 332), module, _BASIN::D_OUT));
+    addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(196.6, 332), module, _BASIN::C_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(117.7, 73.9), module, _BASIN::LED1));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(212.3, 73.9), module, _BASIN::LED2));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(134.1, 159.1), module, _BASIN::LED3));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(195.9, 159.1), module, _BASIN::LED4));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(86, 190), module, _BASIN::LED5));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(238.7, 190), module, _BASIN::LED6));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(134.1, 220.9), module, _BASIN::LED7));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(195.9, 220.9), module, _BASIN::LED8));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(117.7, 306.1), module, _BASIN::LED9));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(212.3, 306.1), module, _BASIN::LED10));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(117.7, 73.9), module, _BASIN::A_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(212.3, 73.9), module, _BASIN::B_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(134.1, 159.1), module, _BASIN::AB_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(195.9, 159.1), module, _BASIN::BD_RING_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(86, 190), module, _BASIN::AD_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(238.7, 190), module, _BASIN::BC_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(134.1, 220.9), module, _BASIN::AC_RING_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(195.9, 220.9), module, _BASIN::CD_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(117.7, 306.1), module, _BASIN::D_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(212.3, 306.1), module, _BASIN::C_LEVEL_LIGHT));
   }
 };
 

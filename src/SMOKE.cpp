@@ -29,6 +29,8 @@ constexpr float SMOKE_TILT_OCTAVES = 2.25f;
 constexpr float SMOKE_MAX_FEEDBACK = 1.5f;
 constexpr float SMOKE_CONTROL_SMOOTH_SECONDS = 0.005f;
 constexpr float SMOKE_TIME_SMOOTH_SECONDS = 0.020f;
+// 5 V sweeps a normalized knob/CV control from one end to the other.
+constexpr float SMOKE_CV_SCALE = 0.2f;
 constexpr float SMOKE_TAP_GAIN[SMOKE_TAP_COUNT] = {0.5f, 0.3f, 0.2f};
 constexpr float SMOKE_DEFAULT_TAP_SECONDS[SMOKE_TAP_COUNT] = {0.08f, 0.16f, 0.32f};
 
@@ -46,20 +48,23 @@ struct SmokeLaneState {
   SmokeLaneState() : buffer(SMOKE_MAX_DELAY_SAMPLES, 0.f), writeIndex(0), feedbackSignal(0.f) {}
 };
 
+// Read a fractional delay from the circular buffer with linear interpolation.
 inline float smokeReadTap(const std::vector<float> &buffer, int writeIndex, float delaySamples) {
   const int size = (int)buffer.size();
   float position = (float)writeIndex - delaySamples;
   if (position < 0.f)
     position += (float)size;
-  const int i0 = (int)position;
-  const float fraction = position - (float)i0;
-  const int i1 = i0 + 1 == size ? 0 : i0 + 1;
-  return buffer[i0] + fraction * (buffer[i1] - buffer[i0]);
+  const int index0 = (int)position;
+  const float fraction = position - (float)index0;
+  const int index1 = index0 + 1 == size ? 0 : index0 + 1;
+  return buffer[index0] + fraction * (buffer[index1] - buffer[index0]);
 }
 
 } // namespace
 
 struct _SMOKE : Module {
+  // These IDs are persisted in saved Rack patches. Keep their numeric values
+  // stable.
   enum Params {
     LP_CUTOFF,
     HP_CUTOFF,
@@ -115,6 +120,15 @@ struct _SMOKE : Module {
     LIGHTS_LEN
   };
 
+  // Lane-indexed views of the per-lane controls. Tap times are [lane][tap].
+  static const int LANE_INPUT[SMOKE_LANE_COUNT];
+  static const int LANE_OUTPUT[SMOKE_LANE_COUNT];
+  static const int LANE_OUTPUT_LIGHT[SMOKE_LANE_COUNT];
+  static const int LANE_FEEDBACK_PARAM[SMOKE_LANE_COUNT];
+  static const int LANE_FEEDBACK_CV[SMOKE_LANE_COUNT];
+  static const int LANE_FEEDBACK_LIGHT[SMOKE_LANE_COUNT];
+  static const int TAP_TIME_PARAM[SMOKE_LANE_COUNT][SMOKE_TAP_COUNT];
+
   SmokeLaneState lanes[SMOKE_LANE_COUNT];
   dsp::ExponentialFilter lpCutoffSmoother;
   dsp::ExponentialFilter hpCutoffSmoother;
@@ -151,8 +165,8 @@ struct _SMOKE : Module {
     const char *laneNames[SMOKE_LANE_COUNT] = {"A", "B", "C"};
     for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
       for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
-        const float defaultValue = SMOKE_TAP_TIME_RANGE.position(SMOKE_DEFAULT_TAP_SECONDS[tap]);
-        configParam(TAP_A_1 + lane * SMOKE_TAP_COUNT + tap, 0.f, 1.f, defaultValue,
+        const float defaultValue = SMOKE_TAP_TIME_RANGE.positionFor(SMOKE_DEFAULT_TAP_SECONDS[tap]);
+        configParam(TAP_TIME_PARAM[lane][tap], 0.f, 1.f, defaultValue,
                     string::f("%s tap %d time", laneNames[lane], tap + 1));
       }
     }
@@ -202,11 +216,13 @@ struct _SMOKE : Module {
   }
 
   void onRandomize(const RandomizeEvent &e) override {
-    for (int param = TAP_A_1; param <= TAP_C_3; param++)
-      params[param].setValue(random::uniform());
-    params[FEEDBACK_A].setValue(random::uniform());
-    params[FEEDBACK_B].setValue(random::uniform());
-    params[FEEDBACK_C].setValue(random::uniform());
+    // Randomize tap times and feedback; shared filter/time-scale controls
+    // stay where they are.
+    for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
+      for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++)
+        params[TAP_TIME_PARAM[lane][tap]].setValue(random::uniform());
+      params[LANE_FEEDBACK_PARAM[lane]].setValue(random::uniform());
+    }
   }
 
   void process(const ProcessArgs &args) override {
@@ -220,9 +236,9 @@ struct _SMOKE : Module {
       tiltSmoother.out = params[TAP_TILT].getValue();
       timeScaleSmoother.out = params[TIME_SCALE].getValue();
       for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
-        feedbackSmoothers[lane].out = params[FEEDBACK_A + lane].getValue();
+        feedbackSmoothers[lane].out = params[LANE_FEEDBACK_PARAM[lane]].getValue();
         for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++)
-          tapTimeSmoothers[lane][tap].out = params[TAP_A_1 + lane * SMOKE_TAP_COUNT + tap].getValue();
+          tapTimeSmoothers[lane][tap].out = params[TAP_TIME_PARAM[lane][tap]].getValue();
       }
       snapSmoothers = false;
     }
@@ -233,32 +249,32 @@ struct _SMOKE : Module {
     const float tiltKnob = tiltSmoother.process(args.sampleTime, params[TAP_TILT].getValue());
     const float timeScaleKnob = timeScaleSmoother.process(args.sampleTime, params[TIME_SCALE].getValue());
 
-    const float lpPosition = clamp(lpKnob + inputs[LP_CV].getVoltage() * 0.2f, 0.f, 1.f);
-    const float hpPosition = clamp(hpKnob + inputs[HP_CV].getVoltage() * 0.2f, 0.f, 1.f);
-    const float resonancePosition = clamp(resonanceKnob + inputs[RESONANCE_CV].getVoltage() * 0.2f, 0.f, 1.f);
-    const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * 0.2f, -1.f, 1.f);
-    const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * 0.2f, -1.f, 1.f);
+    const float lpPosition = clamp(lpKnob + inputs[LP_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
+    const float hpPosition = clamp(hpKnob + inputs[HP_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
+    const float resonancePosition = clamp(resonanceKnob + inputs[RESONANCE_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
+    const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * SMOKE_CV_SCALE, -1.f, 1.f);
+    const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * SMOKE_CV_SCALE, -1.f, 1.f);
 
-    const float lpBase = SMOKE_LOWPASS_RANGE.map(lpPosition);
-    const float hpBase = SMOKE_HIGHPASS_RANGE.map(hpPosition);
+    const float lpBase = SMOKE_LOWPASS_RANGE.valueAt(lpPosition);
+    const float hpBase = SMOKE_HIGHPASS_RANGE.valueAt(hpPosition);
     const float resonance = SMOKE_MIN_RESONANCE + (SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE) * resonancePosition;
     const float timeScale = dsp::exp2_taylor5(timePosition);
 
     for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
       SmokeLaneState &state = lanes[lane];
 
-      const float feedbackKnob = feedbackSmoothers[lane].process(args.sampleTime, params[FEEDBACK_A + lane].getValue());
-      const float feedback = clamp(feedbackKnob + inputs[FEEDBACK_A_CV + lane].getVoltage() * 0.2f, 0.f, 1.f);
+      const float feedbackKnob = feedbackSmoothers[lane].process(args.sampleTime, params[LANE_FEEDBACK_PARAM[lane]].getValue());
+      const float feedback = clamp(feedbackKnob + inputs[LANE_FEEDBACK_CV[lane]].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
       const float feedbackGain = SMOKE_MAX_FEEDBACK * feedback;
-      const float input = inputs[IN_A + lane].getVoltage();
+      const float input = inputs[LANE_INPUT[lane]].getVoltage();
 
       const int writeIndex = state.writeIndex;
       state.buffer[writeIndex] = input + state.feedbackSignal;
 
       float output = 0.f;
       for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
-        const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_A_1 + lane * SMOKE_TAP_COUNT + tap].getValue());
-        const float tapSeconds = SMOKE_TAP_TIME_RANGE.map(timeKnobForTap);
+        const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_TIME_PARAM[lane][tap]].getValue());
+        const float tapSeconds = SMOKE_TAP_TIME_RANGE.valueAt(timeKnobForTap);
         float delaySamples = clamp(tapSeconds * timeScale, SMOKE_MIN_TAP_SECONDS * 0.5f, SMOKE_MAX_DELAY_SECONDS) * sampleRate;
         delaySamples = clamp(delaySamples, 1.f, (float)state.buffer.size() - 2.f);
 
@@ -278,9 +294,9 @@ struct _SMOKE : Module {
       state.writeIndex = writeIndex + 1 == (int)state.buffer.size() ? 0 : writeIndex + 1;
       state.feedbackSignal = grotto::softClip(output * feedbackGain);
 
-      outputs[OUT_A + lane].setVoltage(clamp(output, -10.f, 10.f));
-      lights[OUT_A_LIGHT + lane].setSmoothBrightness(clamp(std::fabs(output) / 10.f, 0.f, 1.f), args.sampleTime);
-      lights[FEEDBACK_A_LIGHT + lane].setSmoothBrightness(feedback, args.sampleTime);
+      outputs[LANE_OUTPUT[lane]].setVoltage(clamp(output, -10.f, 10.f));
+      lights[LANE_OUTPUT_LIGHT[lane]].setSmoothBrightness(clamp(std::fabs(output) / 10.f, 0.f, 1.f), args.sampleTime);
+      lights[LANE_FEEDBACK_LIGHT[lane]].setSmoothBrightness(feedback, args.sampleTime);
     }
 
     lights[LP_LIGHT].setSmoothBrightness(lpPosition, args.sampleTime);
@@ -289,6 +305,24 @@ struct _SMOKE : Module {
     lights[TILT_LIGHT].setSmoothBrightness((tilt + 1.f) * 0.5f, args.sampleTime);
     lights[TIME_LIGHT].setSmoothBrightness((timePosition + 1.f) * 0.5f, args.sampleTime);
   }
+};
+
+const int _SMOKE::LANE_INPUT[SMOKE_LANE_COUNT] = {
+    _SMOKE::IN_A, _SMOKE::IN_B, _SMOKE::IN_C};
+const int _SMOKE::LANE_OUTPUT[SMOKE_LANE_COUNT] = {
+    _SMOKE::OUT_A, _SMOKE::OUT_B, _SMOKE::OUT_C};
+const int _SMOKE::LANE_OUTPUT_LIGHT[SMOKE_LANE_COUNT] = {
+    _SMOKE::OUT_A_LIGHT, _SMOKE::OUT_B_LIGHT, _SMOKE::OUT_C_LIGHT};
+const int _SMOKE::LANE_FEEDBACK_PARAM[SMOKE_LANE_COUNT] = {
+    _SMOKE::FEEDBACK_A, _SMOKE::FEEDBACK_B, _SMOKE::FEEDBACK_C};
+const int _SMOKE::LANE_FEEDBACK_CV[SMOKE_LANE_COUNT] = {
+    _SMOKE::FEEDBACK_A_CV, _SMOKE::FEEDBACK_B_CV, _SMOKE::FEEDBACK_C_CV};
+const int _SMOKE::LANE_FEEDBACK_LIGHT[SMOKE_LANE_COUNT] = {
+    _SMOKE::FEEDBACK_A_LIGHT, _SMOKE::FEEDBACK_B_LIGHT, _SMOKE::FEEDBACK_C_LIGHT};
+const int _SMOKE::TAP_TIME_PARAM[SMOKE_LANE_COUNT][SMOKE_TAP_COUNT] = {
+    {_SMOKE::TAP_A_1, _SMOKE::TAP_A_2, _SMOKE::TAP_A_3},
+    {_SMOKE::TAP_B_1, _SMOKE::TAP_B_2, _SMOKE::TAP_B_3},
+    {_SMOKE::TAP_C_1, _SMOKE::TAP_C_2, _SMOKE::TAP_C_3},
 };
 
 struct _SMOKEWidget : ModuleWidget {

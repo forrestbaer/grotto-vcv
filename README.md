@@ -15,3 +15,9 @@ SKITTER  20hp  Dual semi-random envelope generator
 SMOKE    12hp  Three multi-tap delays
 SOLEMN   12hp  Two-channel distortion and bitcrusher
 ```
+
+## AI Assistance Disclosure
+
+All module design, functionality, layout and art other than the default VCV components were created *without* use of LLMs. 
+
+Deepseek 4.1-Flash has *assisted* in the development of the software internals, at my discretion and review.

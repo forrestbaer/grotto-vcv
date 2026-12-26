@@ -28,6 +28,18 @@ inline float skitterTraverseRate(float position) {
   return SKITTER_TRAVERSE_RANGE.map(position);
 }
 
+// Shape a 0..1 envelope phase. SHAPE 0 keeps the phase linear; turning SHAPE
+// up bends the rise and fall towards an exponential curve.
+inline float skitterShapeCurve(float position, float shape) {
+  position = std::max(0.f, std::min(1.f, position));
+  if (shape <= 0.f || position <= 0.f)
+    return position;
+  if (position >= 1.f)
+    return 1.f;
+  const float curve = 1.f + shape * 4.f;
+  return (std::exp(curve * position) - 1.f) / (std::exp(curve) - 1.f);
+}
+
 } // namespace
 
 struct _SKITTER : Module {
@@ -43,6 +55,10 @@ struct _SKITTER : Module {
     KNOB_TRAVERSE,
     MODE1,
     MODE2,
+    BTNL,
+    BTNR,
+    KNOB_SHAPE_L,
+    KNOB_SHAPE_R,
     PARAMS_LEN
   };
   enum Inputs {
@@ -77,6 +93,8 @@ struct _SKITTER : Module {
     LED6,
     LED7,
     LED8,
+    LEDAMP1,
+    LEDAMP2,
     LIGHTS_LEN
   };
 
@@ -126,11 +144,14 @@ struct _SKITTER : Module {
     int ampInput;
     int deviateInput;
     int envOutput;
+    int buttonParam;
+    int shapeParam;
   };
 
   static const SideMap SIDE_MAP[SKITTER_SIDES];
 
   ChannelState channelState[PORT_MAX_CHANNELS];
+  dsp::SchmittTrigger manualTrigger[SKITTER_SIDES];
   int activeChannels = 1;
 
   static uint32_t channelSeed(int channel, int stream) {
@@ -169,6 +190,8 @@ struct _SKITTER : Module {
   void resetAll() {
     for (int c = 0; c < PORT_MAX_CHANNELS; c++)
       resetChannel(c);
+    for (int s = 0; s < SKITTER_SIDES; s++)
+      manualTrigger[s].reset();
     activeChannels = 1;
   }
 
@@ -260,10 +283,12 @@ struct _SKITTER : Module {
     for (int s = 0; s < SKITTER_SIDES; s++) {
       const SideMap &map = SIDE_MAP[s];
       const char *side = s == 0 ? "Left" : "Right";
-      configParam(map.attackParam, 0.f, 1.f, 0.f, string::f("%s attack", side), " s", SKITTER_TIME_RANGE.ratio(), SKITTER_MIN_TIME);
-      configParam(map.decayParam, 0.f, 1.f, 0.f, string::f("%s decay", side), " s", SKITTER_TIME_RANGE.ratio(), SKITTER_MIN_TIME);
-      configParam(map.ampParam, 0.f, 1.f, 0.f, string::f("%s amplitude", side), "%", 0.f, 100.f);
-      configParam(map.deviateParam, 0.f, 1.f, 0.f, string::f("%s deviation", side), "%", 0.f, 100.f);
+      configParam(map.attackParam, 0.f, 1.f, 0.5f, string::f("%s attack", side), " s", SKITTER_TIME_RANGE.ratio(), SKITTER_MIN_TIME);
+      configParam(map.decayParam, 0.f, 1.f, 0.5f, string::f("%s decay", side), " s", SKITTER_TIME_RANGE.ratio(), SKITTER_MIN_TIME);
+      configParam(map.ampParam, 0.f, 1.f, 0.5f, string::f("%s amplitude", side), "%", 0.f, 100.f);
+      configParam(map.deviateParam, 0.f, 1.f, 0.5f, string::f("%s deviation", side), "%", 0.f, 100.f);
+      configParam(map.shapeParam, 0.f, 1.f, 0.f, string::f("%s shape", side));
+      configButton(map.buttonParam, string::f("%s Manual Trigger", side));
     }
     configParam(KNOB_TRAVERSE, 0.f, 1.f, 0.5f, "Traverse rate", " Hz", SKITTER_TRAVERSE_RANGE.ratio(), SKITTER_TRAVERSE_MIN_RATE);
 
@@ -294,6 +319,8 @@ struct _SKITTER : Module {
     configLight(LED6, "Traverse inverse");
     configLight(LED7, "Left deviation");
     configLight(LED8, "Right deviation");
+    configLight(LEDAMP1, "Left Amplitude");
+    configLight(LEDAMP2, "Right Amplitude");
 
     resetAll();
   }
@@ -316,9 +343,14 @@ struct _SKITTER : Module {
 
     float maxLevel[SKITTER_SIDES] = {};
     float deviateSum[SKITTER_SIDES] = {};
+    float ampSum[SKITTER_SIDES] = {};
     float traverseSum = 0.f;
     float eorOn = 0.f;
     float eofOn = 0.f;
+
+    bool manualTriggered[SKITTER_SIDES];
+    for (int s = 0; s < SKITTER_SIDES; s++)
+      manualTriggered[s] = manualTrigger[s].process(params[SIDE_MAP[s].buttonParam].getValue(), 0.1f, 0.5f);
 
     for (int c = 0; c < nChannels; c++) {
       ChannelState &state = channelState[c];
@@ -352,12 +384,13 @@ struct _SKITTER : Module {
         decayPos = clamp(decayPos, 0.f, 1.f);
         ampPos = clamp(ampPos, 0.f, 1.f);
         deviate = clamp(deviate, 0.f, 1.f);
+        float shape = clamp(params[map.shapeParam].getValue(), 0.f, 1.f);
 
         EnvelopeState &env = state.env[s];
         dsp::SchmittTrigger &gate = state.gate[s];
         dsp::SchmittTrigger::Event event = gate.processEvent(
             inputs[map.triggerInput].getPolyVoltage(c), 0.1f, 1.f);
-        bool triggered = (event == dsp::SchmittTrigger::TRIGGERED);
+        bool triggered = (event == dsp::SchmittTrigger::TRIGGERED) || manualTriggered[s];
         bool gateHigh = gate.isHigh();
         int mode = clamp((int)std::round(params[map.modeParam].getValue()), MODE_LOOP, MODE_GATE);
 
@@ -378,17 +411,20 @@ struct _SKITTER : Module {
         bool endOfFall = false;
         advanceEnvelope(env, mode, triggered, gateHigh, attackInc, decayInc, deviate, endOfRise, endOfFall);
 
+        float shapedLevel = skitterShapeCurve(env.level, shape);
+
         if (s == 0 && endOfRise)
           state.eorPulse.trigger(SKITTER_TRIGGER_SECONDS);
         if (s == 1 && endOfFall)
           state.eofPulse.trigger(SKITTER_TRIGGER_SECONDS);
 
         float amplitude = clamp(ampPos * slowLevel * env.levelJitter, 0.f, 1.f);
-        float envelopeVoltage = env.level * amplitude * 10.f;
+        float envelopeVoltage = shapedLevel * amplitude * 10.f;
         outputs[map.envOutput].setVoltage(envelopeVoltage, c);
 
         maxLevel[s] = std::max(maxLevel[s], clamp(envelopeVoltage * 0.1f, 0.f, 1.f));
         deviateSum[s] += deviate;
+        ampSum[s] += ampPos;
       }
 
       bool eorHigh = state.eorPulse.process(args.sampleTime);
@@ -411,14 +447,16 @@ struct _SKITTER : Module {
     lights[LED6].setSmoothBrightness(1.f - traverseAverage, args.sampleTime);
     lights[LED7].setSmoothBrightness(deviateSum[0] / nChannels, args.sampleTime);
     lights[LED8].setSmoothBrightness(deviateSum[1] / nChannels, args.sampleTime);
+    lights[LEDAMP1].setSmoothBrightness(ampSum[0] / nChannels, args.sampleTime);
+    lights[LEDAMP2].setSmoothBrightness(ampSum[1] / nChannels, args.sampleTime);
   }
 };
 
 const _SKITTER::SideMap _SKITTER::SIDE_MAP[SKITTER_SIDES] = {
     {KNOB_ATTACK_L, KNOB_DECAY_L, KNOB_AMP_L, KNOB_DEVIATE_L, MODE1,
-     CV_TRIG1, CV_ATTACK_L, CV_DECAY_L, CV_AMP_L, CV_DEVIATE_L, OUT_ENV_L},
+     CV_TRIG1, CV_ATTACK_L, CV_DECAY_L, CV_AMP_L, CV_DEVIATE_L, OUT_ENV_L, BTNL, KNOB_SHAPE_L},
     {KNOB_ATTACK_R, KNOB_DECAY_R, KNOB_AMP_R, KNOB_DEVIATE_R, MODE2,
-     CV_TRIG2, CV_ATTACK_R, CV_DECAY_R, CV_AMP_R, CV_DEVIATE_R, OUT_ENV_R},
+     CV_TRIG2, CV_ATTACK_R, CV_DECAY_R, CV_AMP_R, CV_DEVIATE_R, OUT_ENV_R, BTNR, KNOB_SHAPE_R},
 };
 
 struct _SKITTERWidget : ModuleWidget {
@@ -432,17 +470,25 @@ struct _SKITTERWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
+    /* BUTTONS */
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(
+        Vec(85.5, 127.2), module, _SKITTER::BTNL, _SKITTER::LED2));
+    addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(
+        Vec(216.7, 127.2), module, _SKITTER::BTNR, _SKITTER::LED3));
+
     /* KNOBS */
     /* left */
     addParam(createParamCentered<Rogan1PSWhite>(Vec(41.7, 147.2), module, _SKITTER::KNOB_ATTACK_L));
     addParam(createParamCentered<Rogan1PSWhite>(Vec(41.7, 223.1), module, _SKITTER::KNOB_DECAY_L));
     addParam(createParamCentered<Rogan1PWhite>(Vec(46.8, 319), module, _SKITTER::KNOB_AMP_L));
     addParam(createParamCentered<Rogan1PWhite>(Vec(93.6, 273.4), module, _SKITTER::KNOB_DEVIATE_L));
+    addParam(createParamCentered<Trimpot>(Vec(75, 190.2), module, _SKITTER::KNOB_SHAPE_L));
     /* right */
     addParam(createParamCentered<Rogan1PSWhite>(Vec(258.1, 147.2), module, _SKITTER::KNOB_ATTACK_R));
     addParam(createParamCentered<Rogan1PSWhite>(Vec(258.1, 223.1), module, _SKITTER::KNOB_DECAY_R));
     addParam(createParamCentered<Rogan1PWhite>(Vec(206.4, 273.4), module, _SKITTER::KNOB_DEVIATE_R));
     addParam(createParamCentered<Rogan1PWhite>(Vec(253.2, 319), module, _SKITTER::KNOB_AMP_R));
+    addParam(createParamCentered<Trimpot>(Vec(225, 190.2), module, _SKITTER::KNOB_SHAPE_R));
 
     /* middle */
     addParam(createParamCentered<Rogan1PSWhite>(Vec(150, 190.2), module, _SKITTER::KNOB_TRAVERSE));
@@ -455,13 +501,13 @@ struct _SKITTERWidget : ModuleWidget {
 
     /* INPUTS */
     /* left */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(85.5, 80.3), module, _SKITTER::CV_TRIG1));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(85.5, 90.3), module, _SKITTER::CV_TRIG1));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(111.6, 163.1), module, _SKITTER::CV_ATTACK_L));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(111.6, 218.2), module, _SKITTER::CV_DECAY_L));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(46.7, 273.9), module, _SKITTER::CV_AMP_L));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(93.6, 327.9), module, _SKITTER::CV_DEVIATE_L));
     /* right */
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(216.7, 80.3), module, _SKITTER::CV_TRIG2));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(216.7, 90.3), module, _SKITTER::CV_TRIG2));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(188.7, 163.1), module, _SKITTER::CV_ATTACK_R));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(188.7, 218.2), module, _SKITTER::CV_DECAY_R));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(206.4, 327.9), module, _SKITTER::CV_DEVIATE_R));
@@ -482,16 +528,17 @@ struct _SKITTERWidget : ModuleWidget {
 
     /* LEDS */
     /* left */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(80.9, 52.7), module, _SKITTER::LED1));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(115.2, 80.3), module, _SKITTER::LED2));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(66, 52.7), module, _SKITTER::LED1));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(93.6, 303.5), module, _SKITTER::LED7));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(46.7, 293.5), module, _SKITTER::LEDAMP1));
     /* right */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(182.2, 80.3), module, _SKITTER::LED3));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(220.2, 52.7), module, _SKITTER::LED4));
+    // addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(182.2, 80.3), module, _SKITTER::LED3));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(235, 52.7), module, _SKITTER::LED4));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(206.4, 303.5), module, _SKITTER::LED8));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(253.2, 293.5), module, _SKITTER::LEDAMP2));
     /* middle */
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(150, 155.2), module, _SKITTER::LED5));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(150, 225.2), module, _SKITTER::LED6));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(150, 273.9), module, _SKITTER::LED6));
   }
 };
 

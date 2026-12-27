@@ -154,7 +154,7 @@ struct _RIPPLEWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan2PWhite>(Vec(22.5, 52.7), module, _RIPPLE::PHASE_SPREAD));
+    addParam(createParamCentered<Rogan2PWhite>(Vec(22.5, 57.7), module, _RIPPLE::PHASE_SPREAD));
 
     /* SWITCHES */
     addParam(createParamCentered<CKSSThreeHorizontal>((Vec(22.5, 104.4)), module, _RIPPLE::TAP_MULT_SWITCH));

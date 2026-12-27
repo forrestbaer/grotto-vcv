@@ -1,6 +1,8 @@
 # Grotto
 
-VCV Rack 2 modules
+My VCVR2 modules
+
+- 12/27/26 - I've been working on each of these modules for the past year entirely in affinity designer & pure-data through various iterations of each. I have had them without labels until just the last couple days but finally decided to add labels. There is some helper junk python DS provided which makes my PNG panels + components images for the manual, but it's not worth including, maybe a secondary tool for that kind of thing.
 
 ## [BASIN](manual/BASIN.md) — 22 hp
 
@@ -114,6 +116,10 @@ VCV Rack 2 modules
 
 ## ai assistance disclosure
 
-all module design, functionality, layout and art other than the default VCV components were created *without* use of llms.
+all module design, functionality, layout and art, other than the default VCV componentLibrary were created **without** use of llms.
 
 Deepseek 4.1-Flash has assisted in the development of the software internals, at my discretion and review.
+
+## license
+
+Grotto is licensed under the [GNU General Public License v3.0 or later](LICENSE-GPLv3.txt) (GPL-3.0-or-later).

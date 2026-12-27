@@ -20,4 +20,4 @@ SOLEMN   12hp  Two-channel distortion and bitcrusher
 
 All module design, functionality, layout and art other than the default VCV components were created *without* use of LLMs. 
 
-Deepseek 4.1-Flash has *assisted* in the development of the software internals, at my discretion and review.
+Deepseek 4.1-Flash has assisted in the development of the software internals, at my discretion and review.

@@ -232,9 +232,9 @@ struct _CRICKETWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(34.9, 321.5), module, _CRICKET::SECTION2_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(56.9, 83.5), module, _CRICKET::SECTION1_SIGNAL_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(61, 71), module, _CRICKET::SECTION1_SIGNAL_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(30.9, 134.5), module, _CRICKET::SECTION1_ENVELOPE_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(56.9, 244.5), module, _CRICKET::SECTION2_SIGNAL_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(61, 232), module, _CRICKET::SECTION2_SIGNAL_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(30.9, 295.2), module, _CRICKET::SECTION2_ENVELOPE_LIGHT));
   }
 };

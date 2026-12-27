@@ -1,8 +1,9 @@
 /*
  * Grotto SMOKE - three mono delays with three taps each.
  *
- * LP / HP / Q shape every tap. TAP TILT offsets filters between taps.
- * TIME SCALE moves all tap times. FEEDBACK A/B/C are per lane.
+ * CENTER / WIDTH / Q shape every tap as a band-pass band. TAP TILT shifts the
+ * center frequency between taps. TIME SCALE moves all tap times. FEEDBACK
+ * A/B/C are per lane.
  */
 #include "grotto_dsp.hpp"
 #include "plugin.hpp"
@@ -17,12 +18,11 @@ constexpr int SMOKE_MAX_DELAY_SAMPLES = (int)(SMOKE_MAX_SAMPLE_RATE * SMOKE_MAX_
 constexpr float SMOKE_MIN_TAP_SECONDS = 0.005f;
 constexpr float SMOKE_MAX_TAP_SECONDS = 1.f;
 const grotto::ExponentialRange SMOKE_TAP_TIME_RANGE(SMOKE_MIN_TAP_SECONDS, SMOKE_MAX_TAP_SECONDS);
-constexpr float SMOKE_MIN_LOWPASS_HZ = 80.f;
-constexpr float SMOKE_MAX_LOWPASS_HZ = 12000.f;
-const grotto::ExponentialRange SMOKE_LOWPASS_RANGE(SMOKE_MIN_LOWPASS_HZ, SMOKE_MAX_LOWPASS_HZ);
-constexpr float SMOKE_MIN_HIGHPASS_HZ = 20.f;
-constexpr float SMOKE_MAX_HIGHPASS_HZ = 8000.f;
-const grotto::ExponentialRange SMOKE_HIGHPASS_RANGE(SMOKE_MIN_HIGHPASS_HZ, SMOKE_MAX_HIGHPASS_HZ);
+constexpr float SMOKE_MIN_FILTER_HZ = 20.f;
+constexpr float SMOKE_MAX_FILTER_HZ = 12000.f;
+const grotto::ExponentialRange SMOKE_CENTER_RANGE(SMOKE_MIN_FILTER_HZ, SMOKE_MAX_FILTER_HZ);
+constexpr float SMOKE_MIN_WIDTH_OCTAVES = 0.f;
+constexpr float SMOKE_MAX_WIDTH_OCTAVES = 10.f;
 constexpr float SMOKE_MIN_RESONANCE = 0.1f;
 constexpr float SMOKE_MAX_RESONANCE = 1.6f;
 constexpr float SMOKE_TILT_OCTAVES = 2.25f;
@@ -66,8 +66,8 @@ struct _SMOKE : Module {
   // These IDs are persisted in saved Rack patches. Keep their numeric values
   // stable.
   enum Params {
-    LP_CUTOFF,
-    HP_CUTOFF,
+    CENTER_FREQUENCY,
+    WIDTH,
     RESONANCE,
     TAP_TILT,
     TIME_SCALE,
@@ -89,8 +89,8 @@ struct _SMOKE : Module {
     IN_A,
     IN_B,
     IN_C,
-    LP_CV,
-    HP_CV,
+    CENTER_CV,
+    WIDTH_CV,
     RESONANCE_CV,
     TILT_CV,
     TIME_CV,
@@ -112,8 +112,8 @@ struct _SMOKE : Module {
     OUT_B_RED_LIGHT,
     OUT_C_LIGHT,
     OUT_C_RED_LIGHT,
-    LP_LIGHT,
-    HP_LIGHT,
+    CENTER_LIGHT,
+    WIDTH_LIGHT,
     RESONANCE_LIGHT,
     TILT_LIGHT,
     TILT_RED_LIGHT,
@@ -135,8 +135,8 @@ struct _SMOKE : Module {
   static const int TAP_TIME_PARAM[SMOKE_LANE_COUNT][SMOKE_TAP_COUNT];
 
   SmokeLaneState lanes[SMOKE_LANE_COUNT];
-  dsp::ExponentialFilter lpCutoffSmoother;
-  dsp::ExponentialFilter hpCutoffSmoother;
+  dsp::ExponentialFilter centerSmoother;
+  dsp::ExponentialFilter widthSmoother;
   dsp::ExponentialFilter resonanceSmoother;
   dsp::ExponentialFilter tiltSmoother;
   dsp::ExponentialFilter timeScaleSmoother;
@@ -147,8 +147,8 @@ struct _SMOKE : Module {
   _SMOKE() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-    lpCutoffSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
-    hpCutoffSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+    centerSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
+    widthSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
     resonanceSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
     tiltSmoother.setLambda(1.f / SMOKE_CONTROL_SMOOTH_SECONDS);
     timeScaleSmoother.setLambda(1.f / SMOKE_TIME_SMOOTH_SECONDS);
@@ -158,8 +158,9 @@ struct _SMOKE : Module {
         tapTimeSmoothers[lane][tap].setLambda(1.f / SMOKE_TIME_SMOOTH_SECONDS);
     }
 
-    configParam(LP_CUTOFF, 0.f, 1.f, 1.f, "Low-pass cutoff", " Hz", SMOKE_LOWPASS_RANGE.ratio(), SMOKE_MIN_LOWPASS_HZ);
-    configParam(HP_CUTOFF, 0.f, 1.f, 0.f, "High-pass cutoff", " Hz", SMOKE_HIGHPASS_RANGE.ratio(), SMOKE_MIN_HIGHPASS_HZ);
+    configParam(CENTER_FREQUENCY, 0.f, 1.f, 0.5f, "Center frequency", " Hz", SMOKE_CENTER_RANGE.ratio(), SMOKE_MIN_FILTER_HZ);
+    configParam(WIDTH, 0.f, 1.f, 1.f, "Width", " oct", 0.f,
+                SMOKE_MAX_WIDTH_OCTAVES - SMOKE_MIN_WIDTH_OCTAVES, SMOKE_MIN_WIDTH_OCTAVES);
     configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance", " Q", 0.f, SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE, SMOKE_MIN_RESONANCE);
     configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt", " oct", 0.f, SMOKE_TILT_OCTAVES);
     configParam(TIME_SCALE, -1.f, 1.f, 0.f, "Tap time scale", "x", 2.f, 1.f);
@@ -179,8 +180,8 @@ struct _SMOKE : Module {
     configInput(IN_A, "A input");
     configInput(IN_B, "B input");
     configInput(IN_C, "C input");
-    configInput(LP_CV, "Low-pass cutoff CV, +/-5V adds to knob");
-    configInput(HP_CV, "High-pass cutoff CV, +/-5V adds to knob");
+    configInput(CENTER_CV, "Center frequency CV, +/-5V adds to knob");
+    configInput(WIDTH_CV, "Width CV, +/-5V adds to knob");
     configInput(RESONANCE_CV, "Resonance CV, +/-5V adds to knob");
     configInput(TILT_CV, "Tap filter tilt CV, +/-5V adds to knob");
     configInput(TIME_CV, "Tap time scale CV, +/-5V adds to knob");
@@ -195,8 +196,8 @@ struct _SMOKE : Module {
     configLight(OUT_A_LIGHT, "A output");
     configLight(OUT_B_LIGHT, "B output");
     configLight(OUT_C_LIGHT, "C output");
-    configLight(LP_LIGHT, "Low-pass cutoff");
-    configLight(HP_LIGHT, "High-pass cutoff");
+    configLight(CENTER_LIGHT, "Center frequency");
+    configLight(WIDTH_LIGHT, "Width");
     configLight(RESONANCE_LIGHT, "Filter resonance");
     configLight(TILT_LIGHT, "Tap filter tilt");
     configLight(TIME_LIGHT, "Tap time scale");
@@ -232,11 +233,11 @@ struct _SMOKE : Module {
 
   void process(const ProcessArgs &args) override {
     const float sampleRate = args.sampleRate;
-    const float maxCutoff = std::min(SMOKE_MAX_LOWPASS_HZ, 0.45f * sampleRate);
+    const float maxCutoff = std::min(SMOKE_MAX_FILTER_HZ, 0.45f * sampleRate);
 
     if (snapSmoothers) {
-      lpCutoffSmoother.out = params[LP_CUTOFF].getValue();
-      hpCutoffSmoother.out = params[HP_CUTOFF].getValue();
+      centerSmoother.out = params[CENTER_FREQUENCY].getValue();
+      widthSmoother.out = params[WIDTH].getValue();
       resonanceSmoother.out = params[RESONANCE].getValue();
       tiltSmoother.out = params[TAP_TILT].getValue();
       timeScaleSmoother.out = params[TIME_SCALE].getValue();
@@ -248,20 +249,21 @@ struct _SMOKE : Module {
       snapSmoothers = false;
     }
 
-    const float lpKnob = lpCutoffSmoother.process(args.sampleTime, params[LP_CUTOFF].getValue());
-    const float hpKnob = hpCutoffSmoother.process(args.sampleTime, params[HP_CUTOFF].getValue());
+    const float centerKnob = centerSmoother.process(args.sampleTime, params[CENTER_FREQUENCY].getValue());
+    const float widthKnob = widthSmoother.process(args.sampleTime, params[WIDTH].getValue());
     const float resonanceKnob = resonanceSmoother.process(args.sampleTime, params[RESONANCE].getValue());
     const float tiltKnob = tiltSmoother.process(args.sampleTime, params[TAP_TILT].getValue());
     const float timeScaleKnob = timeScaleSmoother.process(args.sampleTime, params[TIME_SCALE].getValue());
 
-    const float lpPosition = clamp(lpKnob + inputs[LP_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
-    const float hpPosition = clamp(hpKnob + inputs[HP_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
+    const float centerPosition = clamp(centerKnob + inputs[CENTER_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
+    const float widthPosition = clamp(widthKnob + inputs[WIDTH_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
     const float resonancePosition = clamp(resonanceKnob + inputs[RESONANCE_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
     const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * SMOKE_CV_SCALE, -1.f, 1.f);
     const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * SMOKE_CV_SCALE, -1.f, 1.f);
 
-    const float lpBase = SMOKE_LOWPASS_RANGE.valueAt(lpPosition);
-    const float hpBase = SMOKE_HIGHPASS_RANGE.valueAt(hpPosition);
+    const float centerBase = SMOKE_CENTER_RANGE.valueAt(centerPosition);
+    const float widthOctaves = SMOKE_MIN_WIDTH_OCTAVES
+        + (SMOKE_MAX_WIDTH_OCTAVES - SMOKE_MIN_WIDTH_OCTAVES) * widthPosition;
     const float resonance = SMOKE_MIN_RESONANCE + (SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE) * resonancePosition;
     const float timeScale = dsp::exp2_taylor5(timePosition);
 
@@ -286,8 +288,10 @@ struct _SMOKE : Module {
         const float sample = smokeReadTap(state.buffer, writeIndex, delaySamples);
         const float octaveShift = tilt * SMOKE_TILT_OCTAVES * (float)(tap - 1);
         const float filterShift = dsp::exp2_taylor5(octaveShift);
-        const float lowpassCutoff = clamp(lpBase * filterShift, SMOKE_MIN_LOWPASS_HZ, maxCutoff);
-        const float highpassCutoff = clamp(hpBase * filterShift, SMOKE_MIN_HIGHPASS_HZ, std::min(SMOKE_MAX_HIGHPASS_HZ, lowpassCutoff));
+        const float center = clamp(centerBase * filterShift, SMOKE_MIN_FILTER_HZ, maxCutoff);
+        const float halfWidthOctaves = 0.5f * widthOctaves;
+        const float lowpassCutoff = clamp(center * dsp::exp2_taylor5(halfWidthOctaves), SMOKE_MIN_FILTER_HZ, maxCutoff);
+        const float highpassCutoff = clamp(center * dsp::exp2_taylor5(-halfWidthOctaves), SMOKE_MIN_FILTER_HZ, lowpassCutoff);
 
         SmokeTapFilter &filter = state.filters[tap];
         filter.highpass.setParameters(dsp::BiquadFilter::HIGHPASS, highpassCutoff / sampleRate, resonance, 1.f);
@@ -304,8 +308,8 @@ struct _SMOKE : Module {
       lights[LANE_FEEDBACK_LIGHT[lane]].setSmoothBrightness(feedback, args.sampleTime);
     }
 
-    lights[LP_LIGHT].setSmoothBrightness(lpPosition, args.sampleTime);
-    lights[HP_LIGHT].setSmoothBrightness(hpPosition, args.sampleTime);
+    lights[CENTER_LIGHT].setSmoothBrightness(centerPosition, args.sampleTime);
+    lights[WIDTH_LIGHT].setSmoothBrightness(widthPosition, args.sampleTime);
     lights[RESONANCE_LIGHT].setSmoothBrightness(resonancePosition, args.sampleTime);
     grotto::setSignedLight(this, TILT_LIGHT, tilt, args.sampleTime);
     grotto::setSignedLight(this, TIME_LIGHT, timePosition, args.sampleTime);
@@ -342,8 +346,8 @@ struct _SMOKEWidget : ModuleWidget {
     addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
     /* KNOBS */
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 45.9), module, _SMOKE::LP_CUTOFF));
-    addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 112), module, _SMOKE::HP_CUTOFF));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 45.9), module, _SMOKE::CENTER_FREQUENCY));
+    addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 112), module, _SMOKE::WIDTH));
     addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 178.2), module, _SMOKE::RESONANCE));
     addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 244.3), module, _SMOKE::TAP_TILT));
     addParam(createParamCentered<Rogan2PSWhite>(Vec(148.9, 310.4), module, _SMOKE::TIME_SCALE));
@@ -367,8 +371,8 @@ struct _SMOKEWidget : ModuleWidget {
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(21.2, 344), module, _SMOKE::IN_A));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(53.2, 344), module, _SMOKE::IN_B));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(85.2, 344), module, _SMOKE::IN_C));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 79.4), module, _SMOKE::LP_CV));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 145.6), module, _SMOKE::HP_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 79.4), module, _SMOKE::CENTER_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 145.6), module, _SMOKE::WIDTH_CV));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 211.7), module, _SMOKE::RESONANCE_CV));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 277.8), module, _SMOKE::TILT_CV));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 344), module, _SMOKE::TIME_CV));
@@ -386,8 +390,8 @@ struct _SMOKEWidget : ModuleWidget {
     addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(21.2, 176.5), module, _SMOKE::OUT_A_LIGHT));
     addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(53.2, 176.5), module, _SMOKE::OUT_B_LIGHT));
     addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(85.2, 176.5), module, _SMOKE::OUT_C_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 79.4), module, _SMOKE::LP_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 145.6), module, _SMOKE::HP_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 79.4), module, _SMOKE::CENTER_LIGHT));
+    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 145.6), module, _SMOKE::WIDTH_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 211.7), module, _SMOKE::RESONANCE_LIGHT));
     addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(148.9, 277.8), module, _SMOKE::TILT_LIGHT));
     addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(148.9, 344), module, _SMOKE::TIME_LIGHT));

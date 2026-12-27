@@ -32,7 +32,7 @@ Default: TRIGGER.
 | Manual Trigger | Button |
 | Traverse rate | 0.02–16 Hz |
 
-Output level = 10·A·shaped V, where A = Amplitude. Manual Trigger starts an attack.
+Output level = 8·A·shaped V, where A = Amplitude. Manual Trigger starts an attack.
 
 ## Inputs
 
@@ -48,7 +48,7 @@ CV is clamped with its control; 10 V adds 1.0 to the normalized position. Shape 
 
 | Jack | Function |
 | --- | --- |
-| Left/right envelope | 10·A·shaped V |
+| Left/right envelope | 8·A·shaped V |
 | Left end-of-rise trigger | 10 V, 1 ms at left peak |
 | Right end-of-fall trigger | 10 V, 1 ms at right zero |
 | Traverse | 10·t V |
@@ -69,5 +69,5 @@ At D = 0 the envelopes are deterministic.
 ## Notes
 
 - Shape applies after stage logic; triggers and stage changes use the unshaped level.
-- GATE mode with no gate cable: Manual Trigger gives a one-shot.
+- In GATE mode, Manual Trigger acts as a gate: the envelope holds while the button is held and decays when released. It is ORed with the gate at the input jack.
 - Polyphonic, up to 16 channels. Channel count = max(all inputs); each channel has independent envelope, traverse, and random streams. Manual Trigger starts all channels.

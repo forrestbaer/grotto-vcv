@@ -3,7 +3,7 @@
  *
  * LEFT_END_OF_RISE_OUT emits a 10 V, 1 ms trigger when the left envelope
  * reaches its peak; RIGHT_END_OF_FALL_OUT does the same when the right
- * envelope reaches zero. Both envelope outputs are unipolar 0..10 V
+ * envelope reaches zero. Both envelope outputs are unipolar 0..8 V
  * envelopes, scaled by amplitude. INVERTED_TRAVERSE_OUT is the negated
  * traverse voltage.
  */
@@ -18,6 +18,7 @@ constexpr float SKITTER_MAX_TIME = 8.f;
 constexpr float SKITTER_TRAVERSE_MIN_RATE = 0.02f;
 constexpr float SKITTER_TRAVERSE_MAX_RATE = 16.f;
 constexpr float SKITTER_TRIGGER_SECONDS = 0.001f;
+constexpr float SKITTER_ENVELOPE_VOLTS = 8.f;
 const grotto::ExponentialRange SKITTER_TIME_RANGE(SKITTER_MIN_TIME, SKITTER_MAX_TIME);
 const grotto::ExponentialRange SKITTER_TRAVERSE_RANGE(SKITTER_TRAVERSE_MIN_RATE, SKITTER_TRAVERSE_MAX_RATE);
 
@@ -306,7 +307,7 @@ struct _SKITTER : Module {
 
     configOutput(LEFT_END_OF_RISE_OUT, "Left end-of-rise trigger");
     for (int s = 0; s < SKITTER_SIDES; s++)
-      configOutput(SIDE_ENVELOPE_OUTPUT[s], string::f("%s envelope (0-10 V)", s == 0 ? "Left" : "Right"));
+      configOutput(SIDE_ENVELOPE_OUTPUT[s], string::f("%s envelope (0-8 V)", s == 0 ? "Left" : "Right"));
     configOutput(RIGHT_END_OF_FALL_OUT, "Right end-of-fall trigger");
     configOutput(TRAVERSE_OUT, "Traverse (0-10 V)");
     configOutput(INVERTED_TRAVERSE_OUT, "Inverted traverse (0 to -10 V)");
@@ -349,8 +350,11 @@ struct _SKITTER : Module {
     float endOfFallOn = 0.f;
 
     bool manualTriggered[SKITTER_SIDES];
-    for (int s = 0; s < SKITTER_SIDES; s++)
+    bool manualGateHigh[SKITTER_SIDES];
+    for (int s = 0; s < SKITTER_SIDES; s++) {
       manualTriggered[s] = manualTrigger[s].process(params[SIDE_MANUAL_BUTTON[s]].getValue(), 0.1f, 0.5f);
+      manualGateHigh[s] = manualTrigger[s].isHigh();
+    }
 
     for (int c = 0; c < nChannels; c++) {
       ChannelState &state = channelState[c];
@@ -390,7 +394,10 @@ struct _SKITTER : Module {
         dsp::SchmittTrigger::Event event = gate.processEvent(
             inputs[SIDE_TRIGGER_INPUT[s]].getPolyVoltage(c), 0.1f, 1.f);
         bool triggered = (event == dsp::SchmittTrigger::TRIGGERED) || manualTriggered[s];
-        bool gateHigh = gate.isHigh();
+        // In GATE mode the manual button acts as a gate: hold it to keep the
+        // envelope high, release it to decay. In LOOP/TRIGGER modes it still
+        // acts as a trigger edge.
+        bool gateHigh = gate.isHigh() || manualGateHigh[s];
         int mode = clamp((int)std::round(params[SIDE_MODE_SWITCH[s]].getValue()), MODE_LOOP, MODE_GATE);
 
         // The shared traverse voltage pushes the two sides in opposite
@@ -418,10 +425,10 @@ struct _SKITTER : Module {
           state.endOfFallPulse.trigger(SKITTER_TRIGGER_SECONDS);
 
         float amplitude = clamp(ampPos * slowLevel * env.levelJitter, 0.f, 1.f);
-        float envelopeVoltage = shapedLevel * amplitude * 10.f;
+        float envelopeVoltage = shapedLevel * amplitude * SKITTER_ENVELOPE_VOLTS;
         outputs[SIDE_ENVELOPE_OUTPUT[s]].setVoltage(envelopeVoltage, c);
 
-        maxLevel[s] = std::max(maxLevel[s], clamp(envelopeVoltage * 0.1f, 0.f, 1.f));
+        maxLevel[s] = std::max(maxLevel[s], clamp(envelopeVoltage / SKITTER_ENVELOPE_VOLTS, 0.f, 1.f));
         deviateSum[s] += deviate;
         ampSum[s] += ampPos;
       }

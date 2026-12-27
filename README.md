@@ -1,75 +1,119 @@
 # Grotto
 
-Grotto is a collection of VCV Rack 2 modules by Forrest Baer. Each module heading links to its manual; the full manual index is [manual/plugin.md](manual/plugin.md).
+VCV Rack 2 modules
 
-## [BASIN](manual/BASIN.md) — 22 HP
+## [BASIN](manual/BASIN.md) — 22 hp
 
 ![BASIN panel](manual/images/BASIN.png)
 
-BASIN is a four-voice triangle VCO/LFO with a wavefolder. Its voices are labeled A through D; each has controls for rate, phase, and level, and can apply phase or amplitude modulation to the next voice in the ring. The center outputs provide pair sums and diagonal ring modulations, while the Basin control sets wavefold amount and voice coupling. Reset/Sync restarts all four phases.
+- four triangle voices, A–D, in a modulation ring
+- rate, phase, level, mod per voice
+- mod takes phase or amplitude from the previous voice
+- center outputs: adjacent sums, diagonal ring mods
+- basin: wavefold and coupling; reset/sync
 
-## [CAIRN](manual/CAIRN.md) — 3 HP
+## [CAIRN](manual/CAIRN.md) — 3 hp
 
 ![CAIRN panel](manual/images/CAIRN.png)
 
-CAIRN is an eight-stage shift register. DATA is sampled on each rising CLOCK edge and shifted through the stage outputs, from newest to oldest; Stepped gives the full register as a bipolar voltage. The register is polyphonic up to 16 channels, and a reset clears it. The LEDs show channel 1.
+- 8-stage shift register
+- data sampled on rising clock
+- data 1 newest → data 8 oldest
+- stepped: 8-bit state as bipolar voltage
+- up to 16 channels; leds show channel 1; reset clears
 
-## [CRICKET](manual/CRICKET.md) — 8 HP
+## [CRICKET](manual/CRICKET.md) — 8 hp
 
 ![CRICKET panel](manual/images/CRICKET.png)
 
-CRICKET contains two independent low-pass gates. In each section, a decay envelope triggered from Bang drives a low-pass filter and VCA, with its own pre-gain and Decay controls and a Resonant switch. Each section is polyphonic up to 16 channels.
+- two independent low-pass gates
+- each: filter, vca, decay envelope from bang
+- pre-gain, decay
+- resonant switch: Q 1.8, 20 ms crossfade, no self-oscillation
+- up to 16 channels per section
 
-## [DRIPS](manual/DRIPS.md) — 10 HP
+## [DRIPS](manual/DRIPS.md) — 10 hp
 
 ![DRIPS panel](manual/images/DRIPS.png)
 
-DRIPS is a probabilistic clock divider. It can run from its internal clock or follow an external clock through selectable multipliers and divisions. The two Clock outputs pass pulses with a probability set by a shared bias control, while the upbeat and downbeat outputs mark divided beats. Reset clears the pulse stream and count.
+- probabilistic clock divider
+- internal clock, or external clock with ×/÷ ratios
+- two clock outputs pass pulses by chance; bias shifts odds
+- upbeat and downbeat divisions: 2, 3, 7, 11
+- reset clears count; monophonic
 
-## [FALLS](manual/FALLS.md) — 26 HP
+## [FALLS](manual/FALLS.md) — 26 hp
 
 ![FALLS panel](manual/images/FALLS.png)
 
-FALLS contains three independent modal percussion voices. Each voice has six resonant modes and its own decay, frequency, spread, stretch, and AM depth controls, a PLUCK/BELL Character switch, a trigger input, and a trigger button. The three modulation-column outputs are derived from the voice envelopes. The module is monophonic.
+- three independent modal percussion voices
+- six resonant modes per voice
+- decay, frequency, spread, stretch, am depth per voice
+- pluck/bell character, trigger input and button
+- mod col A/B/C from envelopes; monophonic
 
-## [GLYPH](manual/GLYPH.md) — 4 HP
+## [GLYPH](manual/GLYPH.md) — 4 hp
 
 ![GLYPH panel](manual/images/GLYPH.png)
 
-GLYPH contains three 1-to-2 switches. Each section routes its Source to either A or B; a rising edge at Switch or a press of Manual Switch toggles the route. The sources are normalled for chaining, state is tracked per polyphonic channel, and reset returns every section to A.
+- three 1-to-2 switches
+- source → A or B
+- rising edge at switch, or manual switch press, toggles route
+- normalled sources: 1 → +10 V, 2 → B1, 3 → B2
+- state per channel, up to 16; reset → all A
 
-## [LICHEN](manual/LICHEN.md) — 10 HP
+## [LICHEN](manual/LICHEN.md) — 10 hp
 
 ![LICHEN panel](manual/images/LICHEN.png)
 
-LICHEN is a macro waveshaper and logic module. Its X and Y inputs feed ten outputs that cover folding, phase and ring modulation, quantization, crossing detection, and threshold comparison; Omega and Zeta shape the response. It is polyphonic up to 16 channels.
+- macro waveshaper and logic
+- inputs: X (normalled +1 V), Y (macro + macro cv)
+- Omega (1–π), Zeta, macro controls
+- ten outputs: fold, phase, ring, quantize, compare, pulse
+- up to 16 channels
 
-## [RIPPLE](manual/RIPPLE.md) — 3 HP
+## [RIPPLE](manual/RIPPLE.md) — 3 hp
 
 ![RIPPLE panel](manual/images/RIPPLE.png)
 
-RIPPLE is a tap-tempo quad sine LFO. Rising edges at Tap tempo measure the interval, the Tap mult switch scales the resulting rate, and Phase spread sets the phase offset between the four sine outputs. It produces no output until a tempo has been measured.
+- tap-tempo quad sine lfo
+- four sine outputs, spaced by phase spread
+- tap tempo: rising edges set the interval
+- tap mult: ×0.5, ×1, ×2
+- silent until a tempo is measured; leds mirror outputs
 
-## [SKITTER](manual/SKITTER.md) — 20 HP
+## [SKITTER](manual/SKITTER.md) — 20 hp
 
 ![SKITTER panel](manual/images/SKITTER.png)
 
-SKITTER contains two semi-random attack/decay envelope generators. Each side has LOOP, TRIGGER, and GATE modes, amplitude, shape, and deviation controls, a smooth random traverse, CV inputs, and a manual trigger. It provides envelope, end-of-stage trigger, and traverse outputs, with independent random streams on up to 16 polyphonic channels.
+- dual semi-random attack/decay envelope
+- loop, trigger, gate modes
+- attack, decay, amplitude, shape, deviation per side
+- smooth random traverse; cv inputs; manual trigger
+- envelope, end triggers, traverse/inverted traverse; 16 channels
 
-## [SMOKE](manual/SMOKE.md) — 12 HP
+## [SMOKE](manual/SMOKE.md) — 12 hp
 
 ![SMOKE panel](manual/images/SMOKE.png)
 
-SMOKE is a three-lane mono multi-tap delay. Each lane mixes three filtered taps of its input, with shared filter controls for center frequency, width, tilt, and resonance, plus per-lane feedback and tap times. Feedback is soft-clipped, and there is no dry path.
+- three mono multi-tap delays, lanes A/B/C
+- three filtered taps per lane, 50/30/20 mix
+- shared center frequency, width, filter resonance, tap filter tilt
+- per-lane tap times and feedback; tap time scale
+- soft-clipped feedback; no dry path
 
-## [SOLEMN](manual/SOLEMN.md) — 12 HP
+## [SOLEMN](manual/SOLEMN.md) — 12 hp
 
 ![SOLEMN panel](manual/images/SOLEMN.png)
 
-SOLEMN pairs two distortion channels with two bitcrushers. The distortion section provides clip and dirt shaping with per-channel gain, and the bitcrusher provides rate and bit-depth reduction. Each distortion output is normalled to its bitcrusher input, and the two lanes share the processing controls.
+- two channels: distortion → bitcrusher
+- distortion: clip, dirt, per-channel gain
+- bitcrusher: rate, bits; 4-pole 8 kHz low-pass
+- distortion output normalled to bitcrusher input
+- shared controls and cv; up to 16 channels
 
-## AI Assistance Disclosure
+## ai assistance disclosure
 
-All module design, functionality, layout and art other than the default VCV components were created *without* use of LLMs.
+all module design, functionality, layout and art other than the default VCV components were created *without* use of llms.
 
 Deepseek 4.1-Flash has assisted in the development of the software internals, at my discretion and review.

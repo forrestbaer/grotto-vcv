@@ -242,16 +242,16 @@ struct _LICHENWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 201.4), module, _LICHEN::Z_THRESHOLD_SQUARE_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(25.4, 28.3), module, _LICHEN::FOLDED_RING_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(58.8, 49.7), module, _LICHEN::PHASE_MOD_SINE_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 64.1), module, _LICHEN::FOLDED_QUADRATIC_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(125.7, 85.5), module, _LICHEN::QUANTIZED_PRODUCT_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(25.4, 85.5), module, _LICHEN::OMEGA_RATE_SINE_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 117.7), module, _LICHEN::OMEGA_GAIN_FOLD_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(125.7, 137), module, _LICHEN::OMEGA_POWER_SHAPER_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 137), module, _LICHEN::XY_CROSSING_TRIGGER_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(58.8, 156.3), module, _LICHEN::Z_PHASE_MOD_SINE_LIGHT));
-    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 172.9), module, _LICHEN::Z_THRESHOLD_SQUARE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(25.4, 31.5), module, _LICHEN::FOLDED_RING_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(58.8, 53), module, _LICHEN::PHASE_MOD_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 69.1), module, _LICHEN::FOLDED_QUADRATIC_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(125.7, 90.5), module, _LICHEN::QUANTIZED_PRODUCT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(25.4, 90.5), module, _LICHEN::OMEGA_RATE_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 124.7), module, _LICHEN::OMEGA_GAIN_FOLD_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(125.7, 144), module, _LICHEN::OMEGA_POWER_SHAPER_LIGHT));
+    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 140), module, _LICHEN::XY_CROSSING_TRIGGER_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(58.8, 161.3), module, _LICHEN::Z_PHASE_MOD_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 179), module, _LICHEN::Z_THRESHOLD_SQUARE_LIGHT));
     addChild(createLightCentered<LargeLight<GreenRedLight>>(Vec(52.7, 245), module, _LICHEN::MACRO_CV_LIGHT));
   }
 };

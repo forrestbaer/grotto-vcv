@@ -1,5 +1,7 @@
 # CRICKET
 
+![CRICKET panel](images/CRICKET.png)
+
 Dual low-pass gate.
 
 Each section has one filter and VCA driven by a decay envelope.

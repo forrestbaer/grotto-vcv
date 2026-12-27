@@ -1,5 +1,7 @@
 # LICHEN
 
+![LICHEN panel](images/LICHEN.png)
+
 Macro waveshaper and logic.
 
 ```

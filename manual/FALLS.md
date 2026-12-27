@@ -1,5 +1,7 @@
 # FALLS
 
+![FALLS panel](images/FALLS.png)
+
 Three modal percussion voices.
 
 ```

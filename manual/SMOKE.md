@@ -1,5 +1,7 @@
 # SMOKE
 
+![SMOKE panel](images/SMOKE.png)
+
 Three mono multi-tap delays (A, B, C). Each lane:
 
 ```

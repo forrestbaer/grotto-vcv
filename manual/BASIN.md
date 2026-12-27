@@ -1,5 +1,7 @@
 # BASIN
 
+![BASIN panel](images/BASIN.png)
+
 Quad triangle VCO/LFO with wavefolder.
 
 ```

@@ -1,5 +1,7 @@
 # DRIPS
 
+![DRIPS panel](images/DRIPS.png)
+
 Probabilistic clock divider.
 
 ```

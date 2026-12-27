@@ -1,5 +1,7 @@
 # RIPPLE
 
+![RIPPLE panel](images/RIPPLE.png)
+
 Tap-tempo quad sine LFO.
 
 ```

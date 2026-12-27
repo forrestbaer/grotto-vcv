@@ -1,5 +1,7 @@
 # SKITTER
 
+![SKITTER panel](images/SKITTER.png)
+
 Dual semi-random attack/decay envelope generator.
 
 ```

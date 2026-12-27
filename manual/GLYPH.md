@@ -1,5 +1,7 @@
 # GLYPH
 
+![GLYPH panel](images/GLYPH.png)
+
 Three 1-to-2 switches.
 
 Each section routes Source to A (state `s = 0`) or B (`s = 1`). Each rising edge at Switch and each Manual Switch press toggles `s`.

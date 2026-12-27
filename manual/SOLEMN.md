@@ -1,5 +1,7 @@
 # SOLEMN
 
+![SOLEMN panel](images/SOLEMN.png)
+
 Two-channel distortion and bitcrusher.
 
 ```

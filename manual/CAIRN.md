@@ -1,5 +1,7 @@
 # CAIRN
 
+![CAIRN panel](images/CAIRN.png)
+
 8-stage shift register.
 
 ```

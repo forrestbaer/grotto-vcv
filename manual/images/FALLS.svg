@@ -229,9 +229,6 @@
         <circle cx="15.699" cy="15.709" r="10.095" fill="#f2f2f2"/>
       </g>
       <g id="T">
-        <defs transform="translate(-46.756 -67.833)">
-          <path id="z" d="M46.755 67.833h18v18h-18z"/>
-        </defs>
         <path d="M18 9A9 9 0 1 1-.001 8.999 9 9 0 0 1 18 9.001"/>
         <g transform="translate(301.935 1189.951)">
           <linearGradient id="A" x1="-590.613" x2="-574.118" y1="-2201.385" y2="-2201.385" gradientTransform="rotate(90 -947.867 -1546.453)" gradientUnits="userSpaceOnUse">

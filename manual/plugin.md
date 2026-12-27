@@ -2,6 +2,8 @@
 
 VCV Rack 2 modules by Forrest Baer.
 
+![Module Lineup](images/v2.1.4.jpg)
+
 | Module | Function | Channels |
 | --- | --- | --- |
 | [BASIN](BASIN.md) | Quad triangle VCO/LFO, wavefolder | 1 |

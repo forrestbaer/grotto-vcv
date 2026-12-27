@@ -4,10 +4,10 @@
  *   DECAY      length of the modal ring (CV 0-10 V adds up to full range)
  *   FREQUENCY  voice tuning, from its home pitch up to 12 kHz
  *   MOD 1      SPREAD: fans the six oscillator frequencies over +/-1 octave
- *   MOD 2      ALLOY: upper-mode stretch and beating detune
+ *   MOD 2      STRETCH: upper-mode stretch and beating detune
  *   MOD 3      AM DEPTH: clean through full tremolo into overmodulation
- *   CHARACTER  WIRE (aggressively folded odd-harmonic square-pluck) or
- *              METAL (dense inharmonic bell/plate modes)
+ *   CHARACTER  PLUCK (aggressively folded odd-harmonic square-pluck) or
+ *              BELL (dense inharmonic bell/plate modes)
  *
  */
 #include "grotto_dsp.hpp"
@@ -120,8 +120,8 @@ void updateFallsVoice(FallsVoice &voice, int voiceIndex, const Module::ProcessAr
   voice.metal = metal;
   voice.attackStep = clamp(dt / FALLS_ATTACK_TIME, 0.f, 1.f);
 
-  // Decay is the base ring time. METAL rings for around 4.5 s at the top;
-  // WIRE is deliberately shorter and punchier, with its upper harmonics
+  // Decay is the base ring time. BELL rings for around 4.5 s at the top;
+  // PLUCK is deliberately shorter and punchier, with its upper harmonics
   // dying quickly into a hard plucked tail.
   const float baseTau = FALLS_DECAY_RANGE.valueAt(decayPos);
   const float tau = metal ? baseTau : baseTau * 0.70f;
@@ -287,25 +287,25 @@ struct _FALLS : Module {
 
       configParam(VOICE_DECAY_PARAM[v], 0.f, 1.f, 0.f, prefix + "Decay", " s", FALLS_DECAY_RANGE.ratio(), FALLS_DECAY_RANGE.minimum);
       configParam(VOICE_FREQUENCY_PARAM[v], 0.f, 1.f, 0.f, prefix + "Frequency", " Hz", FALLS_FREQ_RANGE[v].ratio(), FALLS_BASE_FREQ[v]);
-      configParam(VOICE_MOD1_PARAM[v], 0.f, 1.f, 0.f, prefix + "Mod 1", " oct", 0.f, 1.f);
-      configParam(VOICE_MOD2_PARAM[v], 0.f, 1.f, 0.f, prefix + "Mod 2", "%", 0.f, 100.f);
-      configParam(VOICE_MOD3_PARAM[v], 0.f, 1.f, 0.f, prefix + "Mod 3", "%", 0.f, 100.f);
+      configParam(VOICE_MOD1_PARAM[v], 0.f, 1.f, 0.f, prefix + "Spread", " oct", 0.f, 1.f);
+      configParam(VOICE_MOD2_PARAM[v], 0.f, 1.f, 0.f, prefix + "Stretch", "%", 0.f, 100.f);
+      configParam(VOICE_MOD3_PARAM[v], 0.f, 1.f, 0.f, prefix + "AM depth", "%", 0.f, 100.f);
       configButton(VOICE_TRIGGER_BUTTON[v], string::f("Trigger Voice %d", v + 1));
-      configSwitch(VOICE_CHARACTER_SWITCH[v], 0.f, 1.f, 1.f, prefix + "Character", {"WIRE", "METAL"});
+      configSwitch(VOICE_CHARACTER_SWITCH[v], 0.f, 1.f, 1.f, prefix + "Character", {"PLUCK", "BELL"});
 
       configInput(VOICE_TRIGGER_INPUT[v], prefix + "Trigger");
       configInput(VOICE_DECAY_INPUT[v], prefix + "Decay");
       configInput(VOICE_FREQUENCY_INPUT[v], prefix + "Frequency");
-      configInput(VOICE_MOD1_INPUT[v], prefix + "Mod 1");
-      configInput(VOICE_MOD2_INPUT[v], prefix + "Mod 2");
-      configInput(VOICE_MOD3_INPUT[v], prefix + "Mod 3");
+      configInput(VOICE_MOD1_INPUT[v], prefix + "Spread");
+      configInput(VOICE_MOD2_INPUT[v], prefix + "Stretch");
+      configInput(VOICE_MOD3_INPUT[v], prefix + "AM depth");
 
       configOutput(VOICE_OUTPUT[v], string::f("Voice %d", v + 1));
 
       configLight(VOICE_ENVELOPE_LIGHT[v], prefix + "Envelope");
-      configLight(VOICE_MOD1_LIGHT[v], prefix + "Mod 1");
-      configLight(VOICE_MOD2_LIGHT[v], prefix + "Mod 2");
-      configLight(VOICE_MOD3_LIGHT[v], prefix + "Mod 3");
+      configLight(VOICE_MOD1_LIGHT[v], prefix + "Spread");
+      configLight(VOICE_MOD2_LIGHT[v], prefix + "Stretch");
+      configLight(VOICE_MOD3_LIGHT[v], prefix + "AM depth");
       configLight(VOICE_OUT_LIGHT[v], prefix + "Out");
     }
 

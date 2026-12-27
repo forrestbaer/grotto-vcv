@@ -78,15 +78,25 @@ struct _BASIN : Module {
   };
   enum Lights {
     A_LEVEL_LIGHT,
+    A_LEVEL_RED_LIGHT,
     B_LEVEL_LIGHT,
+    B_LEVEL_RED_LIGHT,
     AB_SUM_LIGHT,
+    AB_SUM_RED_LIGHT,
     BD_RING_LIGHT,
+    BD_RING_RED_LIGHT,
     AD_SUM_LIGHT,
+    AD_SUM_RED_LIGHT,
     BC_SUM_LIGHT,
+    BC_SUM_RED_LIGHT,
     AC_RING_LIGHT,
+    AC_RING_RED_LIGHT,
     CD_SUM_LIGHT,
+    CD_SUM_RED_LIGHT,
     D_LEVEL_LIGHT,
+    D_LEVEL_RED_LIGHT,
     C_LEVEL_LIGHT,
+    C_LEVEL_RED_LIGHT,
     LIGHTS_LEN
   };
 
@@ -168,7 +178,7 @@ struct _BASIN : Module {
   }
 
   void process(const ProcessArgs &args) override {
-    float lightMax[LIGHTS_LEN] = {};
+    float lightValue[LIGHTS_LEN] = {};
     float maxFreq = std::min(dsp::FREQ_C4 * 16.f, args.sampleRate * 0.45f);
 
     int mod[BASIN_VOICES];
@@ -263,7 +273,7 @@ struct _BASIN : Module {
       wave[v] = w;
       lastWave[v] = w;
       outputs[VOICE_OUT[v]].setVoltage(5.f * wave[v]);
-      lightMax[VOICE_LIGHT[v]] = std::max(lightMax[VOICE_LIGHT[v]], std::min(1.f, std::fabs(wave[v])));
+      lightValue[VOICE_LIGHT[v]] = wave[v];
     }
 
     // Six center mixes (additive edges, ring-modulated diagonals), folded
@@ -282,7 +292,7 @@ struct _BASIN : Module {
       }
       y = scale > 0.f ? wavefold(y / scale, foldGain) * scale : 0.f;
       outputs[output].setVoltage(5.f * y);
-      lightMax[light] = std::max(lightMax[light], std::min(1.f, std::fabs(y)));
+      lightValue[light] = y;
     };
     processCenter(VOICE_A, VOICE_B, false, AB_SUM_OUT, AB_SUM_LIGHT);
     processCenter(VOICE_A, VOICE_D, false, AD_SUM_OUT, AD_SUM_LIGHT);
@@ -291,8 +301,8 @@ struct _BASIN : Module {
     processCenter(VOICE_B, VOICE_C, false, BC_SUM_OUT, BC_SUM_LIGHT);
     processCenter(VOICE_C, VOICE_D, false, CD_SUM_OUT, CD_SUM_LIGHT);
 
-    for (int i = 0; i < LIGHTS_LEN; i++)
-      lights[i].setSmoothBrightness(lightMax[i], args.sampleTime);
+    for (int i = 0; i < LIGHTS_LEN; i += 2)
+      grotto::setSignedLight(this, i, lightValue[i], args.sampleTime);
   }
 };
 
@@ -380,16 +390,16 @@ struct _BASINWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(196.6, 332), module, _BASIN::C_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(117.7, 73.9), module, _BASIN::A_LEVEL_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(212.3, 73.9), module, _BASIN::B_LEVEL_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(134.1, 159.1), module, _BASIN::AB_SUM_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(195.9, 159.1), module, _BASIN::BD_RING_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(86, 190), module, _BASIN::AD_SUM_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(238.7, 190), module, _BASIN::BC_SUM_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(134.1, 220.9), module, _BASIN::AC_RING_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(195.9, 220.9), module, _BASIN::CD_SUM_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(117.7, 306.1), module, _BASIN::D_LEVEL_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(212.3, 306.1), module, _BASIN::C_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(117.7, 73.9), module, _BASIN::A_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(212.3, 73.9), module, _BASIN::B_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(134.1, 159.1), module, _BASIN::AB_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(195.9, 159.1), module, _BASIN::BD_RING_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(86, 190), module, _BASIN::AD_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(238.7, 190), module, _BASIN::BC_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(134.1, 220.9), module, _BASIN::AC_RING_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(195.9, 220.9), module, _BASIN::CD_SUM_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(117.7, 306.1), module, _BASIN::D_LEVEL_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(212.3, 306.1), module, _BASIN::C_LEVEL_LIGHT));
   }
 };
 

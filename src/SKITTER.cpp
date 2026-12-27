@@ -93,7 +93,9 @@ struct _SKITTER : Module {
     RIGHT_ENVELOPE_LIGHT,
     RIGHT_END_OF_FALL_LIGHT,
     TRAVERSE_LIGHT,
+    TRAVERSE_RED_LIGHT,
     INVERTED_TRAVERSE_LIGHT,
+    INVERTED_TRAVERSE_RED_LIGHT,
     LEFT_DEVIATION_LIGHT,
     RIGHT_DEVIATION_LIGHT,
     LEFT_AMP_LIGHT,
@@ -440,8 +442,8 @@ struct _SKITTER : Module {
     lights[LEFT_ENVELOPE_LIGHT].setSmoothBrightness(maxLevel[0], args.sampleTime);
     lights[RIGHT_ENVELOPE_LIGHT].setSmoothBrightness(maxLevel[1], args.sampleTime);
     lights[RIGHT_END_OF_FALL_LIGHT].setSmoothBrightness(endOfFallOn, args.sampleTime);
-    lights[TRAVERSE_LIGHT].setSmoothBrightness(traverseAverage, args.sampleTime);
-    lights[INVERTED_TRAVERSE_LIGHT].setSmoothBrightness(1.f - traverseAverage, args.sampleTime);
+    grotto::setSignedLight(this, TRAVERSE_LIGHT, traverseAverage, args.sampleTime);
+    grotto::setSignedLight(this, INVERTED_TRAVERSE_LIGHT, -traverseAverage, args.sampleTime);
     lights[LEFT_DEVIATION_LIGHT].setSmoothBrightness(deviateSum[0] / nChannels, args.sampleTime);
     lights[RIGHT_DEVIATION_LIGHT].setSmoothBrightness(deviateSum[1] / nChannels, args.sampleTime);
     lights[LEFT_AMP_LIGHT].setSmoothBrightness(ampSum[0] / nChannels, args.sampleTime);
@@ -554,8 +556,8 @@ struct _SKITTERWidget : ModuleWidget {
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(206.4, 303.5), module, _SKITTER::RIGHT_DEVIATION_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(253.2, 293.5), module, _SKITTER::RIGHT_AMP_LIGHT));
     /* middle */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(150, 155.2), module, _SKITTER::TRAVERSE_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(150, 273.9), module, _SKITTER::INVERTED_TRAVERSE_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(150, 155.2), module, _SKITTER::TRAVERSE_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(150, 273.9), module, _SKITTER::INVERTED_TRAVERSE_LIGHT));
   }
 };
 

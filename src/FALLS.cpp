@@ -242,16 +242,19 @@ struct _FALLS : Module {
     VOICE1_MOD2_LIGHT,
     VOICE1_MOD3_LIGHT,
     VOICE1_OUT_LIGHT,
+    VOICE1_OUT_RED_LIGHT,
     VOICE2_ENVELOPE_LIGHT,
     VOICE2_MOD1_LIGHT,
     VOICE2_MOD2_LIGHT,
     VOICE2_MOD3_LIGHT,
     VOICE2_OUT_LIGHT,
+    VOICE2_OUT_RED_LIGHT,
     VOICE3_ENVELOPE_LIGHT,
     VOICE3_MOD1_LIGHT,
     VOICE3_MOD2_LIGHT,
     VOICE3_MOD3_LIGHT,
     VOICE3_OUT_LIGHT,
+    VOICE3_OUT_RED_LIGHT,
     LIGHTS_LEN
   };
 
@@ -423,7 +426,7 @@ struct _FALLS : Module {
       lights[VOICE_MOD1_LIGHT[v]].setSmoothBrightness(clamp(spreadMod, 0.f, 1.f), args.sampleTime);
       lights[VOICE_MOD2_LIGHT[v]].setSmoothBrightness(clamp(alloyMod, 0.f, 1.f), args.sampleTime);
       lights[VOICE_MOD3_LIGHT[v]].setSmoothBrightness(clamp(amDepthMod, 0.f, 1.f), args.sampleTime);
-      lights[VOICE_OUT_LIGHT[v]].setSmoothBrightness(clamp(std::fabs(out) * 0.2f, 0.f, 1.f), args.sampleTime);
+      grotto::setSignedLight(this, VOICE_OUT_LIGHT[v], out * 0.2f, args.sampleTime);
 
       voice.envelope *= voice.envelopeCoeff;
     }
@@ -542,17 +545,17 @@ struct _FALLSWidget : ModuleWidget {
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 113.8), module, _FALLS::VOICE1_MOD1_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 113.8), module, _FALLS::VOICE1_MOD2_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 113.8), module, _FALLS::VOICE1_MOD3_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 113.8), module, _FALLS::VOICE1_OUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(346.9, 113.8), module, _FALLS::VOICE1_OUT_LIGHT));
 
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 214.3), module, _FALLS::VOICE2_MOD1_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 214.3), module, _FALLS::VOICE2_MOD2_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 214.3), module, _FALLS::VOICE2_MOD3_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 214.3), module, _FALLS::VOICE2_OUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(346.9, 214.3), module, _FALLS::VOICE2_OUT_LIGHT));
 
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(181, 315.5), module, _FALLS::VOICE3_MOD1_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(236.2, 315.5), module, _FALLS::VOICE3_MOD2_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(291.4, 315.5), module, _FALLS::VOICE3_MOD3_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(346.9, 315.5), module, _FALLS::VOICE3_OUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(346.9, 315.5), module, _FALLS::VOICE3_OUT_LIGHT));
   }
 };
 

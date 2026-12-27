@@ -38,21 +38,34 @@ struct _LICHEN : Module {
   };
   enum Lights {
     FOLDED_RING_LIGHT,
+    FOLDED_RING_RED_LIGHT,
     PHASE_MOD_SINE_LIGHT,
+    PHASE_MOD_SINE_RED_LIGHT,
     FOLDED_QUADRATIC_LIGHT,
+    FOLDED_QUADRATIC_RED_LIGHT,
     QUANTIZED_PRODUCT_LIGHT,
+    QUANTIZED_PRODUCT_RED_LIGHT,
     OMEGA_RATE_SINE_LIGHT,
+    OMEGA_RATE_SINE_RED_LIGHT,
     OMEGA_GAIN_FOLD_LIGHT,
+    OMEGA_GAIN_FOLD_RED_LIGHT,
     OMEGA_POWER_SHAPER_LIGHT,
+    OMEGA_POWER_SHAPER_RED_LIGHT,
     XY_CROSSING_TRIGGER_LIGHT,
     Z_PHASE_MOD_SINE_LIGHT,
+    Z_PHASE_MOD_SINE_RED_LIGHT,
     Z_THRESHOLD_SQUARE_LIGHT,
+    Z_THRESHOLD_SQUARE_RED_LIGHT,
     MACRO_CV_LIGHT,
+    MACRO_CV_RED_LIGHT,
     LIGHTS_LEN
   };
 
-  // The first ten lights mirror the ten outputs; the last shows Macro CV.
-  static_assert(LIGHTS_LEN == OUTPUTS_LEN + 1, "One output light per output plus Macro CV");
+  static const int OUTPUT_LIGHT[OUTPUTS_LEN];
+
+  // The trigger output keeps a single white light; all continuous outputs and
+  // Macro CV use adjacent green/red light pairs.
+  static_assert((int)LIGHTS_LEN == 2 * (int)OUTPUTS_LEN + 1, "Paired lights for continuous outputs plus the trigger light");
 
   _LICHEN() {
     config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -130,8 +143,8 @@ struct _LICHEN : Module {
     int channels = std::max(inputs[EXTERNAL_X_INPUT].getChannels(), inputs[MACRO_CV_INPUT].getChannels());
     channels = clamp(channels, 1, PORT_MAX_CHANNELS);
 
-    float maxOutput[OUTPUTS_LEN] = {};
-    float maxMacro = 0.f;
+    float peakOutput[OUTPUTS_LEN] = {};
+    float peakMacro = 0.f;
 
     for (int c = 0; c < channels; c++) {
       float x = inputs[EXTERNAL_X_INPUT].getNormalPolyVoltage(1.f, c);
@@ -165,19 +178,36 @@ struct _LICHEN : Module {
 
       for (int i = 0; i < OUTPUTS_LEN; i++) {
         outputs[i].setVoltage(outVoltages[i], c);
-        maxOutput[i] = std::max(maxOutput[i], std::fabs(outVoltages[i]));
+        if (std::fabs(outVoltages[i]) > std::fabs(peakOutput[i]))
+          peakOutput[i] = outVoltages[i];
       }
-      maxMacro = std::max(maxMacro, std::fabs(y));
+      if (std::fabs(y) > std::fabs(peakMacro))
+        peakMacro = y;
     }
 
-    // The first ten lights mirror the outputs of the same index.
+    // Continuous output lights are signed; the trigger light stays white.
     for (int i = 0; i < OUTPUTS_LEN; i++) {
       outputs[i].setChannels(channels);
-      lights[i].setSmoothBrightness(clamp(maxOutput[i] / 10.f, 0.f, 1.f), args.sampleTime);
+      if (i == XY_CROSSING_TRIGGER_OUT)
+        lights[OUTPUT_LIGHT[i]].setSmoothBrightness(clamp(peakOutput[i] / 10.f, 0.f, 1.f), args.sampleTime);
+      else
+        grotto::setSignedLight(this, OUTPUT_LIGHT[i], peakOutput[i] / 10.f, args.sampleTime);
     }
-    lights[MACRO_CV_LIGHT].setSmoothBrightness(clamp(maxMacro / 5.f, 0.f, 1.f), args.sampleTime);
+    grotto::setSignedLight(this, MACRO_CV_LIGHT, peakMacro / 5.f, args.sampleTime);
   }
 };
+
+const int _LICHEN::OUTPUT_LIGHT[_LICHEN::OUTPUTS_LEN] = {
+    _LICHEN::FOLDED_RING_LIGHT,
+    _LICHEN::PHASE_MOD_SINE_LIGHT,
+    _LICHEN::FOLDED_QUADRATIC_LIGHT,
+    _LICHEN::QUANTIZED_PRODUCT_LIGHT,
+    _LICHEN::OMEGA_RATE_SINE_LIGHT,
+    _LICHEN::OMEGA_GAIN_FOLD_LIGHT,
+    _LICHEN::OMEGA_POWER_SHAPER_LIGHT,
+    _LICHEN::XY_CROSSING_TRIGGER_LIGHT,
+    _LICHEN::Z_PHASE_MOD_SINE_LIGHT,
+    _LICHEN::Z_THRESHOLD_SQUARE_LIGHT};
 
 struct _LICHENWidget : ModuleWidget {
   _LICHENWidget(_LICHEN *module) {
@@ -212,17 +242,17 @@ struct _LICHENWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(92.3, 201.4), module, _LICHEN::Z_THRESHOLD_SQUARE_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 28.3), module, _LICHEN::FOLDED_RING_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(58.8, 49.7), module, _LICHEN::PHASE_MOD_SINE_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 64.1), module, _LICHEN::FOLDED_QUADRATIC_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(125.7, 85.5), module, _LICHEN::QUANTIZED_PRODUCT_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 85.5), module, _LICHEN::OMEGA_RATE_SINE_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 117.7), module, _LICHEN::OMEGA_GAIN_FOLD_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(125.7, 137), module, _LICHEN::OMEGA_POWER_SHAPER_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(25.4, 28.3), module, _LICHEN::FOLDED_RING_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(58.8, 49.7), module, _LICHEN::PHASE_MOD_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 64.1), module, _LICHEN::FOLDED_QUADRATIC_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(125.7, 85.5), module, _LICHEN::QUANTIZED_PRODUCT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(25.4, 85.5), module, _LICHEN::OMEGA_RATE_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 117.7), module, _LICHEN::OMEGA_GAIN_FOLD_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(125.7, 137), module, _LICHEN::OMEGA_POWER_SHAPER_LIGHT));
     addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(25.4, 137), module, _LICHEN::XY_CROSSING_TRIGGER_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(58.8, 156.3), module, _LICHEN::Z_PHASE_MOD_SINE_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(92.3, 172.9), module, _LICHEN::Z_THRESHOLD_SQUARE_LIGHT));
-    addChild(createLightCentered<LargeLight<WhiteLight>>(Vec(52.7, 245), module, _LICHEN::MACRO_CV_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(58.8, 156.3), module, _LICHEN::Z_PHASE_MOD_SINE_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(92.3, 172.9), module, _LICHEN::Z_THRESHOLD_SQUARE_LIGHT));
+    addChild(createLightCentered<LargeLight<GreenRedLight>>(Vec(52.7, 245), module, _LICHEN::MACRO_CV_LIGHT));
   }
 };
 

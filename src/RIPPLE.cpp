@@ -42,14 +42,18 @@ struct _RIPPLE : Module {
   };
   enum Lights {
     SINE1_LIGHT,
+    SINE1_RED_LIGHT,
     SINE2_LIGHT,
+    SINE2_RED_LIGHT,
     SINE3_LIGHT,
+    SINE3_RED_LIGHT,
     SINE4_LIGHT,
+    SINE4_RED_LIGHT,
     LIGHTS_LEN
   };
 
-  // The four output lights mirror the four sine outputs.
-  static_assert((int)OUTPUTS_LEN == (int)LIGHTS_LEN, "One light per sine output");
+  // Every sine output has an adjacent green/red light pair.
+  static_assert((int)LIGHTS_LEN == 2 * (int)OUTPUTS_LEN, "A green/red pair for each sine output");
 
   dsp::SchmittTrigger tapTrigger;
   double tapTimer = 0.0;
@@ -119,7 +123,7 @@ struct _RIPPLE : Module {
     if (baseFrequency <= 0.f) {
       for (int i = 0; i < OUTPUTS_LEN; i++) {
         outputs[i].setVoltage(0.f);
-        lights[i].setSmoothBrightness(0.f, args.sampleTime);
+        grotto::setSignedLight(this, 2 * i, 0.f, args.sampleTime);
       }
       return;
     }
@@ -135,7 +139,7 @@ struct _RIPPLE : Module {
       const float p = wrapPhase(phase + i * phaseSpread * RIPPLE_PHASE_STEP_TURNS);
       const float sine = std::sin(grotto::TWO_PI * p);
       outputs[i].setVoltage(5.f * sine);
-      lights[i].setSmoothBrightness((sine + 1.f) * 0.5f, args.sampleTime);
+      grotto::setSignedLight(this, 2 * i, sine, args.sampleTime);
     }
   }
 };
@@ -165,10 +169,10 @@ struct _RIPPLEWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(22.5, 270.1), module, _RIPPLE::SINE4_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(34.3, 158.2), module, _RIPPLE::SINE1_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(34.3, 200.4), module, _RIPPLE::SINE2_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(34.3, 242.6), module, _RIPPLE::SINE3_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(34.3, 284.8), module, _RIPPLE::SINE4_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(34.3, 158.2), module, _RIPPLE::SINE1_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(34.3, 200.4), module, _RIPPLE::SINE2_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(34.3, 242.6), module, _RIPPLE::SINE3_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(34.3, 284.8), module, _RIPPLE::SINE4_LIGHT));
   }
 };
 

@@ -107,13 +107,18 @@ struct _SMOKE : Module {
   };
   enum Lights {
     OUT_A_LIGHT,
+    OUT_A_RED_LIGHT,
     OUT_B_LIGHT,
+    OUT_B_RED_LIGHT,
     OUT_C_LIGHT,
+    OUT_C_RED_LIGHT,
     LP_LIGHT,
     HP_LIGHT,
     RESONANCE_LIGHT,
     TILT_LIGHT,
+    TILT_RED_LIGHT,
     TIME_LIGHT,
+    TIME_RED_LIGHT,
     FEEDBACK_A_LIGHT,
     FEEDBACK_B_LIGHT,
     FEEDBACK_C_LIGHT,
@@ -295,15 +300,15 @@ struct _SMOKE : Module {
       state.feedbackSignal = grotto::softClip(output * feedbackGain);
 
       outputs[LANE_OUTPUT[lane]].setVoltage(clamp(output, -10.f, 10.f));
-      lights[LANE_OUTPUT_LIGHT[lane]].setSmoothBrightness(clamp(std::fabs(output) / 10.f, 0.f, 1.f), args.sampleTime);
+      grotto::setSignedLight(this, LANE_OUTPUT_LIGHT[lane], output / 10.f, args.sampleTime);
       lights[LANE_FEEDBACK_LIGHT[lane]].setSmoothBrightness(feedback, args.sampleTime);
     }
 
     lights[LP_LIGHT].setSmoothBrightness(lpPosition, args.sampleTime);
     lights[HP_LIGHT].setSmoothBrightness(hpPosition, args.sampleTime);
     lights[RESONANCE_LIGHT].setSmoothBrightness(resonancePosition, args.sampleTime);
-    lights[TILT_LIGHT].setSmoothBrightness((tilt + 1.f) * 0.5f, args.sampleTime);
-    lights[TIME_LIGHT].setSmoothBrightness((timePosition + 1.f) * 0.5f, args.sampleTime);
+    grotto::setSignedLight(this, TILT_LIGHT, tilt, args.sampleTime);
+    grotto::setSignedLight(this, TIME_LIGHT, timePosition, args.sampleTime);
   }
 };
 
@@ -378,14 +383,14 @@ struct _SMOKEWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(85.2, 203.2), module, _SMOKE::OUT_C));
 
     /* LEDS */
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(21.2, 176.5), module, _SMOKE::OUT_A_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(53.2, 176.5), module, _SMOKE::OUT_B_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(85.2, 176.5), module, _SMOKE::OUT_C_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(21.2, 176.5), module, _SMOKE::OUT_A_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(53.2, 176.5), module, _SMOKE::OUT_B_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(85.2, 176.5), module, _SMOKE::OUT_C_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 79.4), module, _SMOKE::LP_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 145.6), module, _SMOKE::HP_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 211.7), module, _SMOKE::RESONANCE_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 277.8), module, _SMOKE::TILT_LIGHT));
-    addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(148.9, 344), module, _SMOKE::TIME_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(148.9, 277.8), module, _SMOKE::TILT_LIGHT));
+    addChild(createLightCentered<MediumLight<GreenRedLight>>(Vec(148.9, 344), module, _SMOKE::TIME_LIGHT));
   }
 };
 

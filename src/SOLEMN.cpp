@@ -73,13 +73,19 @@ struct _SOLEMN : Module {
   };
   enum Lights {
     DIST1_INPUT_LIGHT,
+    DIST1_INPUT_RED_LIGHT,
     DIST2_INPUT_LIGHT,
+    DIST2_INPUT_RED_LIGHT,
     DIST1_OUTPUT_LIGHT,
+    DIST1_OUTPUT_RED_LIGHT,
     DIST_CLIP_LIGHT,
     DIST2_OUTPUT_LIGHT,
+    DIST2_OUTPUT_RED_LIGHT,
     CRUSH1_OUTPUT_LIGHT,
+    CRUSH1_OUTPUT_RED_LIGHT,
     CRUSH_CLOCK_LIGHT,
     CRUSH2_OUTPUT_LIGHT,
+    CRUSH2_OUTPUT_RED_LIGHT,
     LIGHTS_LEN
   };
 
@@ -230,7 +236,8 @@ struct _SOLEMN : Module {
       for (int c = 0; c < channels; c++) {
         const float in = connected ? inputs[inIdx].getPolyVoltage(c) : 0.f;
         const float x = in * gain;
-        inputPeak[lane] = std::max(inputPeak[lane], std::fabs(x));
+        if (std::fabs(x) > std::fabs(inputPeak[lane]))
+          inputPeak[lane] = x;
 
         // CLIP: tanh drive in a normalized (+/-1 = +/-5 V) domain, then mix dry.
         const float clipped = std::tanh(x * drive * 0.2f) * 5.f;
@@ -255,7 +262,8 @@ struct _SOLEMN : Module {
         outputs[outIdx].setVoltage(out, c);
         distOut[lane][c] = out;
 
-        distPeak[lane] = std::max(distPeak[lane], std::fabs(out));
+        if (std::fabs(out) > std::fabs(distPeak[lane]))
+          distPeak[lane] = out;
         clipAmount = std::max(clipAmount, clamp(std::fabs(out - x) * 0.2f, 0.f, 1.f));
       }
       outputs[outIdx].setChannels(channels);
@@ -307,7 +315,8 @@ struct _SOLEMN : Module {
           out = cs.lowpass[s].process(out);
 
         outputs[outIdx].setVoltage(out, c);
-        crushPeak[lane] = std::max(crushPeak[lane], std::fabs(out));
+        if (std::fabs(out) > std::fabs(crushPeak[lane]))
+          crushPeak[lane] = out;
       }
       outputs[outIdx].setChannels(channels);
     }
@@ -315,9 +324,9 @@ struct _SOLEMN : Module {
     // Per-lane lights show distortion input (post-gain), distortion output,
     // and bitcrusher output. The clip and clock lights are shared.
     for (int lane = 0; lane < SOLEMN_LANES; lane++) {
-      lights[DIST_INPUT_LIGHT[lane]].setSmoothBrightness(clamp(inputPeak[lane] * 0.2f, 0.f, 1.f), dt);
-      lights[DIST_OUTPUT_LIGHT[lane]].setSmoothBrightness(clamp(distPeak[lane] * 0.2f, 0.f, 1.f), dt);
-      lights[CRUSH_OUTPUT_LIGHT[lane]].setSmoothBrightness(clamp(crushPeak[lane] * 0.2f, 0.f, 1.f), dt);
+      grotto::setSignedLight(this, DIST_INPUT_LIGHT[lane], inputPeak[lane] * 0.2f, dt);
+      grotto::setSignedLight(this, DIST_OUTPUT_LIGHT[lane], distPeak[lane] * 0.2f, dt);
+      grotto::setSignedLight(this, CRUSH_OUTPUT_LIGHT[lane], crushPeak[lane] * 0.2f, dt);
     }
     lights[DIST_CLIP_LIGHT].setSmoothBrightness(clamp(clipAmount, 0.f, 1.f), dt);
     lights[CRUSH_CLOCK_LIGHT].setSmoothBrightness(crushClock, dt);
@@ -375,14 +384,14 @@ struct _SOLEMNWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(150.3, 328.9), module, _SOLEMN::CRUSH2_OUTPUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 78.3), module, _SOLEMN::DIST1_INPUT_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 78.3), module, _SOLEMN::DIST2_INPUT_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 190.8), module, _SOLEMN::DIST1_OUTPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(29.7, 78.3), module, _SOLEMN::DIST1_INPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(150.3, 78.3), module, _SOLEMN::DIST2_INPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(29.7, 190.8), module, _SOLEMN::DIST1_OUTPUT_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(90, 203.8), module, _SOLEMN::DIST_CLIP_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 190.8), module, _SOLEMN::DIST2_OUTPUT_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(29.7, 303.4), module, _SOLEMN::CRUSH1_OUTPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(150.3, 190.8), module, _SOLEMN::DIST2_OUTPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(29.7, 303.4), module, _SOLEMN::CRUSH1_OUTPUT_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(90, 333.9), module, _SOLEMN::CRUSH_CLOCK_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(150.3, 303.4), module, _SOLEMN::CRUSH2_OUTPUT_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(150.3, 303.4), module, _SOLEMN::CRUSH2_OUTPUT_LIGHT));
   }
 };
 

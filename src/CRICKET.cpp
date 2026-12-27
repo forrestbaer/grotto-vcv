@@ -40,8 +40,10 @@ struct _CRICKET : Module {
   };
   enum Lights {
     SECTION1_SIGNAL_LIGHT,
+    SECTION1_SIGNAL_RED_LIGHT,
     SECTION1_ENVELOPE_LIGHT,
     SECTION2_SIGNAL_LIGHT,
+    SECTION2_SIGNAL_RED_LIGHT,
     SECTION2_ENVELOPE_LIGHT,
     SECTION1_RESONANT_LIGHT,
     SECTION2_RESONANT_LIGHT,
@@ -140,7 +142,7 @@ struct _CRICKET : Module {
       float decayTime = 0.01f * std::pow(200.f, decay);
       float decayCoef = std::exp(-6.907755f / (decayTime * args.sampleRate));
 
-      float maxInput = 0.f;
+      float peakInput = 0.f;
       float maxEnvelope = 0.f;
       for (int c = 0; c < channels; c++) {
         if (bangTrigger[s][c].process(inputs[BANG_INPUT[s]].getPolyVoltage(c), 0.1f, 1.f)) {
@@ -155,7 +157,8 @@ struct _CRICKET : Module {
         filter[s][c].setCutoffFreq(cutoffFreq);
         resonantFilter[s][c].setParameters(dsp::BiquadFilter::LOWPASS, cutoffFreq, RESONANT_Q, 1.f);
         float driven = inputs[SIGNAL_INPUT[s]].getPolyVoltage(c) * gain;
-        maxInput = std::max(maxInput, std::fabs(driven));
+        if (std::fabs(driven) > std::fabs(peakInput))
+          peakInput = driven;
         filter[s][c].process(driven);
         float resonantOut = resonantFilter[s][c].process(driven);
         float filtered = filter[s][c].lowpass() * (1.f - resonance) + resonantOut * resonance;
@@ -170,7 +173,7 @@ struct _CRICKET : Module {
       }
       outputs[SIGNAL_OUTPUT[s]].setChannels(channels);
 
-      lights[SIGNAL_LIGHT[s]].setSmoothBrightness(clamp(maxInput / 10.f, 0.f, 1.f), args.sampleTime);
+      grotto::setSignedLight(this, SIGNAL_LIGHT[s], peakInput / 10.f, args.sampleTime);
       lights[ENVELOPE_LIGHT[s]].setSmoothBrightness(maxEnvelope, args.sampleTime);
       lights[RESONANT_LIGHT[s]].setSmoothBrightness(resonance, args.sampleTime);
     }
@@ -229,9 +232,9 @@ struct _CRICKETWidget : ModuleWidget {
     addOutput(createOutputCentered<ThemedPJ301MPort>(Vec(34.9, 321.5), module, _CRICKET::SECTION2_OUT));
 
     /* LEDS */
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(56.9, 83.5), module, _CRICKET::SECTION1_SIGNAL_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(56.9, 83.5), module, _CRICKET::SECTION1_SIGNAL_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(30.9, 134.5), module, _CRICKET::SECTION1_ENVELOPE_LIGHT));
-    addChild(createLightCentered<SmallLight<WhiteLight>>(Vec(56.9, 244.5), module, _CRICKET::SECTION2_SIGNAL_LIGHT));
+    addChild(createLightCentered<SmallLight<GreenRedLight>>(Vec(56.9, 244.5), module, _CRICKET::SECTION2_SIGNAL_LIGHT));
     addChild(createLightCentered<MediumLight<WhiteLight>>(Vec(30.9, 295.2), module, _CRICKET::SECTION2_ENVELOPE_LIGHT));
   }
 };

@@ -55,12 +55,7 @@ struct _RIPPLE : Module {
   // Every sine output has an adjacent green/red light pair.
   static_assert((int)LIGHTS_LEN == 2 * (int)OUTPUTS_LEN, "A green/red pair for each sine output");
 
-  dsp::SchmittTrigger tapTrigger;
-  double tapTimer = 0.0;
-  double tapIntervals[2] = {};
-  int tapIntervalCount = 0;
-  bool haveTap = false;
-  float baseFrequency = 0.f;
+  grotto::TapTempo tapTempo;
   float phase = 0.f; // master LFO phase in turns
 
   _RIPPLE() {
@@ -84,13 +79,7 @@ struct _RIPPLE : Module {
 
   void onReset(const ResetEvent &e) override {
     Module::onReset(e);
-    tapTrigger.reset();
-    tapTimer = 0.0;
-    tapIntervals[0] = 0.0;
-    tapIntervals[1] = 0.0;
-    tapIntervalCount = 0;
-    haveTap = false;
-    baseFrequency = 0.f;
+    tapTempo.reset();
     phase = 0.f;
   }
 
@@ -98,27 +87,8 @@ struct _RIPPLE : Module {
     for (int i = 0; i < OUTPUTS_LEN; i++)
       outputs[i].setChannels(1);
 
-    tapTimer += args.sampleTime;
-    if (tapTrigger.process(inputs[TAP_TEMPO_INPUT].getVoltage(), 0.1f, 1.f)) {
-      if (haveTap) {
-        double interval = tapTimer;
-        if (interval > 0.0) {
-          if (tapIntervalCount < 2)
-            tapIntervals[tapIntervalCount++] = interval;
-          else {
-            tapIntervals[0] = tapIntervals[1];
-            tapIntervals[1] = interval;
-          }
-          // Use the latest interval, or the mean of the latest two, to smooth taps.
-          double average = tapIntervals[0];
-          if (tapIntervalCount > 1)
-            average = (tapIntervals[0] + tapIntervals[1]) * 0.5;
-          baseFrequency = (float)(1.0 / average);
-        }
-      }
-      haveTap = true;
-      tapTimer = 0.0;
-    }
+    tapTempo.process(inputs[TAP_TEMPO_INPUT].getVoltage(), args.sampleTime);
+    const float baseFrequency = tapTempo.frequency();
 
     if (baseFrequency <= 0.f) {
       for (int i = 0; i < OUTPUTS_LEN; i++) {

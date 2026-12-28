@@ -58,4 +58,66 @@ struct ExponentialRange {
   }
 };
 
+// Tap-tempo detector shared by RIPPLE and SMOKE. Counts rising edges of a
+// trigger/gate input and averages the two most recent intervals.
+struct TapTempo {
+  rack::dsp::SchmittTrigger trigger;
+  double timer = 0.0;
+  double intervals[2] = {};
+  int intervalCount = 0;
+  bool haveTap = false;
+  double period = 0.0; // seconds
+
+  void reset() {
+    trigger.reset();
+    timer = 0.0;
+    intervals[0] = 0.0;
+    intervals[1] = 0.0;
+    intervalCount = 0;
+    haveTap = false;
+    period = 0.0;
+  }
+
+  // Call once per sample. Returns true when a new tempo interval is acquired.
+  bool process(float voltage, float sampleTime) {
+    timer += sampleTime;
+    if (!trigger.process(voltage, 0.1f, 1.f))
+      return false;
+
+    bool acquired = false;
+    if (haveTap) {
+      const double interval = timer;
+      if (interval > 0.0) {
+        if (intervalCount < 2)
+          intervals[intervalCount++] = interval;
+        else {
+          intervals[0] = intervals[1];
+          intervals[1] = interval;
+        }
+        // Use the latest interval, or the mean of the latest two, to smooth taps.
+        double average = intervals[0];
+        if (intervalCount > 1)
+          average = (intervals[0] + intervals[1]) * 0.5;
+        period = average;
+        acquired = true;
+      }
+    }
+    haveTap = true;
+    timer = 0.0;
+    return acquired;
+  }
+
+  bool hasTempo() const {
+    return period > 0.0;
+  }
+
+  float frequency() const {
+    return period > 0.0 ? (float)(1.0 / period) : 0.f;
+  }
+
+  float periodSeconds() const {
+    return (float)period;
+  }
+};
+
 } // namespace grotto

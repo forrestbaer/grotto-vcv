@@ -2,8 +2,8 @@
  * Grotto SMOKE - three mono delays with three taps each.
  *
  * CENTER / WIDTH / Q shape every tap as a band-pass band. TAP TILT shifts the
- * center frequency between taps. TIME SCALE moves all tap times. FEEDBACK
- * A/B/C are per lane.
+ * center frequency between taps. TIME SCALE moves all tap times, or multiplies
+ * the tap tempo. FEEDBACK A/B/C are per lane and loop-gain compensated.
  */
 #include "grotto_dsp.hpp"
 #include "plugin.hpp"
@@ -15,24 +15,36 @@ constexpr int SMOKE_TAP_COUNT = 3;
 constexpr int SMOKE_MAX_SAMPLE_RATE = 192000;
 constexpr float SMOKE_MAX_DELAY_SECONDS = 2.f;
 constexpr int SMOKE_MAX_DELAY_SAMPLES = (int)(SMOKE_MAX_SAMPLE_RATE * SMOKE_MAX_DELAY_SECONDS) + 4;
-constexpr float SMOKE_MIN_TAP_SECONDS = 0.005f;
+constexpr float SMOKE_MIN_TAP_SECONDS = 0.05f;
 constexpr float SMOKE_MAX_TAP_SECONDS = 1.f;
 const grotto::ExponentialRange SMOKE_TAP_TIME_RANGE(SMOKE_MIN_TAP_SECONDS, SMOKE_MAX_TAP_SECONDS);
-constexpr float SMOKE_MIN_FILTER_HZ = 20.f;
-constexpr float SMOKE_MAX_FILTER_HZ = 12000.f;
+constexpr float SMOKE_MIN_FILTER_HZ = 80.f;
+constexpr float SMOKE_MAX_FILTER_HZ = 8000.f;
 const grotto::ExponentialRange SMOKE_CENTER_RANGE(SMOKE_MIN_FILTER_HZ, SMOKE_MAX_FILTER_HZ);
 constexpr float SMOKE_MIN_WIDTH_OCTAVES = 0.f;
 constexpr float SMOKE_MAX_WIDTH_OCTAVES = 10.f;
-constexpr float SMOKE_MIN_RESONANCE = 0.1f;
-constexpr float SMOKE_MAX_RESONANCE = 1.6f;
+constexpr float SMOKE_MIN_RESONANCE = 0.01f;
+constexpr float SMOKE_MAX_RESONANCE = 0.8f;
 constexpr float SMOKE_TILT_OCTAVES = 2.25f;
-constexpr float SMOKE_MAX_FEEDBACK = 1.5f;
+// The band-pass cascade plus the three-tap sum can amplify the feedback
+// signal well past unity, which turns a high feedback setting into resonant
+// self-oscillation. Scale the feedback send by that loop gain so the feedback
+// knob sets the decay of the delay instead of how hard the loop rings.
+constexpr float SMOKE_MAX_LOOP_GAIN = 1.6f;
+// The band gain below is measured at the centre of the band; the true peak can
+// sit slightly above it when the cutoffs are clamped. Stay clear of unity.
+constexpr float SMOKE_LOOP_GAIN_HEADROOM = 1.25f;
 constexpr float SMOKE_CONTROL_SMOOTH_SECONDS = 0.005f;
 constexpr float SMOKE_TIME_SMOOTH_SECONDS = 0.020f;
 // 5 V sweeps a normalized knob/CV control from one end to the other.
 constexpr float SMOKE_CV_SCALE = 0.2f;
-constexpr float SMOKE_TAP_GAIN[SMOKE_TAP_COUNT] = {0.5f, 0.3f, 0.2f};
+// The high-pass/low-pass cascade loses level at low resonance. Keep a little
+// makeup gain in the tap sum so feedback still engages without high Q.
+constexpr float SMOKE_TAP_GAIN[SMOKE_TAP_COUNT] = {0.9f, 0.6f, 0.3f};
 constexpr float SMOKE_DEFAULT_TAP_SECONDS[SMOKE_TAP_COUNT] = {0.08f, 0.16f, 0.32f};
+// With tap tempo active a tap time knob is read as a ratio to this reference:
+// the default tap positions are 1/4x, 1/2x and 1x the tapped tempo.
+constexpr float SMOKE_TAP_TEMPO_REFERENCE_SECONDS = SMOKE_DEFAULT_TAP_SECONDS[SMOKE_TAP_COUNT - 1];
 
 struct SmokeTapFilter {
   dsp::BiquadFilter highpass;
@@ -58,6 +70,19 @@ inline float smokeReadTap(const std::vector<float> &buffer, int writeIndex, floa
   const float fraction = position - (float)index0;
   const int index1 = index0 + 1 == size ? 0 : index0 + 1;
   return buffer[index0] + fraction * (buffer[index1] - buffer[index0]);
+}
+
+// Magnitude of the high-pass/low-pass pair at the centre of the band it
+// forms. The two cutoffs are the same distance apart in octaves here, so the
+// ratio r is both centre/cutoff for the high-pass and cutoff/centre for the
+// low-pass.
+inline float smokeBandPassGain(float highpassCutoff, float lowpassCutoff, float resonance) {
+  const float r = std::sqrt(lowpassCutoff / highpassCutoff);
+  const float r2 = r * r;
+  const float damping = (r / resonance) * (r / resonance);
+  const float highpass = r2 / std::sqrt((1.f - r2) * (1.f - r2) + damping);
+  const float lowpass = r2 / std::sqrt((r2 - 1.f) * (r2 - 1.f) + damping);
+  return highpass * lowpass;
 }
 
 } // namespace
@@ -93,7 +118,7 @@ struct _SMOKE : Module {
     WIDTH_CV,
     RESONANCE_CV,
     TILT_CV,
-    TIME_CV,
+    TAP_TEMPO_INPUT,
     FEEDBACK_A_CV,
     FEEDBACK_B_CV,
     FEEDBACK_C_CV,
@@ -142,6 +167,7 @@ struct _SMOKE : Module {
   dsp::ExponentialFilter timeScaleSmoother;
   dsp::ExponentialFilter feedbackSmoothers[SMOKE_LANE_COUNT];
   dsp::ExponentialFilter tapTimeSmoothers[SMOKE_LANE_COUNT][SMOKE_TAP_COUNT];
+  grotto::TapTempo tapTempo;
   bool snapSmoothers = true;
 
   _SMOKE() {
@@ -164,9 +190,9 @@ struct _SMOKE : Module {
     configParam(RESONANCE, 0.f, 1.f, 0.12f, "Filter resonance", " Q", 0.f, SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE, SMOKE_MIN_RESONANCE);
     configParam(TAP_TILT, -1.f, 1.f, 0.f, "Tap filter tilt", " oct", 0.f, SMOKE_TILT_OCTAVES);
     configParam(TIME_SCALE, -1.f, 1.f, 0.f, "Tap time scale", "x", 2.f, 1.f);
-    configParam(FEEDBACK_A, 0.f, 1.f, 0.f, "A feedback", "", 0.f, SMOKE_MAX_FEEDBACK);
-    configParam(FEEDBACK_B, 0.f, 1.f, 0.f, "B feedback", "", 0.f, SMOKE_MAX_FEEDBACK);
-    configParam(FEEDBACK_C, 0.f, 1.f, 0.f, "C feedback", "", 0.f, SMOKE_MAX_FEEDBACK);
+    configParam(FEEDBACK_A, 0.f, 1.f, 0.f, "A feedback", "", 0.f, SMOKE_MAX_LOOP_GAIN);
+    configParam(FEEDBACK_B, 0.f, 1.f, 0.f, "B feedback", "", 0.f, SMOKE_MAX_LOOP_GAIN);
+    configParam(FEEDBACK_C, 0.f, 1.f, 0.f, "C feedback", "", 0.f, SMOKE_MAX_LOOP_GAIN);
 
     const char *laneNames[SMOKE_LANE_COUNT] = {"A", "B", "C"};
     for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
@@ -184,7 +210,7 @@ struct _SMOKE : Module {
     configInput(WIDTH_CV, "Width CV, +/-5V adds to knob");
     configInput(RESONANCE_CV, "Resonance CV, +/-5V adds to knob");
     configInput(TILT_CV, "Tap filter tilt CV, +/-5V adds to knob");
-    configInput(TIME_CV, "Tap time scale CV, +/-5V adds to knob");
+    configInput(TAP_TEMPO_INPUT, "Tap tempo");
     configInput(FEEDBACK_A_CV, "A feedback CV, +/-5V adds to slider");
     configInput(FEEDBACK_B_CV, "B feedback CV, +/-5V adds to slider");
     configInput(FEEDBACK_C_CV, "C feedback CV, +/-5V adds to slider");
@@ -218,6 +244,7 @@ struct _SMOKE : Module {
         state.filters[tap].lowpass.reset();
       }
     }
+    tapTempo.reset();
     snapSmoothers = true;
   }
 
@@ -234,6 +261,8 @@ struct _SMOKE : Module {
   void process(const ProcessArgs &args) override {
     const float sampleRate = args.sampleRate;
     const float maxCutoff = std::min(SMOKE_MAX_FILTER_HZ, 0.45f * sampleRate);
+
+    tapTempo.process(inputs[TAP_TEMPO_INPUT].getVoltage(), args.sampleTime);
 
     if (snapSmoothers) {
       centerSmoother.out = params[CENTER_FREQUENCY].getValue();
@@ -259,20 +288,32 @@ struct _SMOKE : Module {
     const float widthPosition = clamp(widthKnob + inputs[WIDTH_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
     const float resonancePosition = clamp(resonanceKnob + inputs[RESONANCE_CV].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
     const float tilt = clamp(tiltKnob + inputs[TILT_CV].getVoltage() * SMOKE_CV_SCALE, -1.f, 1.f);
-    const float timePosition = clamp(timeScaleKnob + inputs[TIME_CV].getVoltage() * SMOKE_CV_SCALE, -1.f, 1.f);
+    const float timePosition = clamp(timeScaleKnob, -1.f, 1.f);
 
     const float centerBase = SMOKE_CENTER_RANGE.valueAt(centerPosition);
-    const float widthOctaves = SMOKE_MIN_WIDTH_OCTAVES
-        + (SMOKE_MAX_WIDTH_OCTAVES - SMOKE_MIN_WIDTH_OCTAVES) * widthPosition;
+    const float widthOctaves = SMOKE_MIN_WIDTH_OCTAVES + (SMOKE_MAX_WIDTH_OCTAVES - SMOKE_MIN_WIDTH_OCTAVES) * widthPosition;
     const float resonance = SMOKE_MIN_RESONANCE + (SMOKE_MAX_RESONANCE - SMOKE_MIN_RESONANCE) * resonancePosition;
     const float timeScale = dsp::exp2_taylor5(timePosition);
+
+    float tapHighpassCutoff[SMOKE_TAP_COUNT];
+    float tapLowpassCutoff[SMOKE_TAP_COUNT];
+    float feedbackBandGain = 0.f;
+    for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
+      const float octaveShift = tilt * SMOKE_TILT_OCTAVES * (float)(tap - 1);
+      const float center = clamp(centerBase * dsp::exp2_taylor5(octaveShift), SMOKE_MIN_FILTER_HZ, maxCutoff);
+      const float halfWidthOctaves = 0.5f * widthOctaves;
+      const float lowpassCutoff = clamp(center * dsp::exp2_taylor5(halfWidthOctaves), SMOKE_MIN_FILTER_HZ, maxCutoff);
+      const float highpassCutoff = clamp(center * dsp::exp2_taylor5(-halfWidthOctaves), SMOKE_MIN_FILTER_HZ, lowpassCutoff);
+      tapHighpassCutoff[tap] = highpassCutoff;
+      tapLowpassCutoff[tap] = lowpassCutoff;
+      feedbackBandGain += SMOKE_TAP_GAIN[tap] * smokeBandPassGain(highpassCutoff, lowpassCutoff, resonance);
+    }
 
     for (int lane = 0; lane < SMOKE_LANE_COUNT; lane++) {
       SmokeLaneState &state = lanes[lane];
 
       const float feedbackKnob = feedbackSmoothers[lane].process(args.sampleTime, params[LANE_FEEDBACK_PARAM[lane]].getValue());
       const float feedback = clamp(feedbackKnob + inputs[LANE_FEEDBACK_CV[lane]].getVoltage() * SMOKE_CV_SCALE, 0.f, 1.f);
-      const float feedbackGain = SMOKE_MAX_FEEDBACK * feedback;
       const float input = inputs[LANE_INPUT[lane]].getVoltage();
 
       const int writeIndex = state.writeIndex;
@@ -282,25 +323,23 @@ struct _SMOKE : Module {
       for (int tap = 0; tap < SMOKE_TAP_COUNT; tap++) {
         const float timeKnobForTap = tapTimeSmoothers[lane][tap].process(args.sampleTime, params[TAP_TIME_PARAM[lane][tap]].getValue());
         const float tapSeconds = SMOKE_TAP_TIME_RANGE.valueAt(timeKnobForTap);
-        float delaySamples = clamp(tapSeconds * timeScale, SMOKE_MIN_TAP_SECONDS * 0.5f, SMOKE_MAX_DELAY_SECONDS) * sampleRate;
+        float delaySeconds = tapSeconds * timeScale;
+        if (tapTempo.hasTempo())
+          delaySeconds = tapSeconds / SMOKE_TAP_TEMPO_REFERENCE_SECONDS * tapTempo.periodSeconds() * timeScale;
+        float delaySamples = clamp(delaySeconds, SMOKE_MIN_TAP_SECONDS * 0.5f, SMOKE_MAX_DELAY_SECONDS) * sampleRate;
         delaySamples = clamp(delaySamples, 1.f, (float)state.buffer.size() - 2.f);
 
         const float sample = smokeReadTap(state.buffer, writeIndex, delaySamples);
-        const float octaveShift = tilt * SMOKE_TILT_OCTAVES * (float)(tap - 1);
-        const float filterShift = dsp::exp2_taylor5(octaveShift);
-        const float center = clamp(centerBase * filterShift, SMOKE_MIN_FILTER_HZ, maxCutoff);
-        const float halfWidthOctaves = 0.5f * widthOctaves;
-        const float lowpassCutoff = clamp(center * dsp::exp2_taylor5(halfWidthOctaves), SMOKE_MIN_FILTER_HZ, maxCutoff);
-        const float highpassCutoff = clamp(center * dsp::exp2_taylor5(-halfWidthOctaves), SMOKE_MIN_FILTER_HZ, lowpassCutoff);
 
         SmokeTapFilter &filter = state.filters[tap];
-        filter.highpass.setParameters(dsp::BiquadFilter::HIGHPASS, highpassCutoff / sampleRate, resonance, 1.f);
+        filter.highpass.setParameters(dsp::BiquadFilter::HIGHPASS, tapHighpassCutoff[tap] / sampleRate, resonance, 1.f);
         const float highpassed = filter.highpass.process(sample);
-        filter.lowpass.setParameters(dsp::BiquadFilter::LOWPASS, lowpassCutoff / sampleRate, resonance, 1.f);
+        filter.lowpass.setParameters(dsp::BiquadFilter::LOWPASS, tapLowpassCutoff[tap] / sampleRate, resonance, 1.f);
         output += filter.lowpass.process(highpassed) * SMOKE_TAP_GAIN[tap];
       }
 
       state.writeIndex = writeIndex + 1 == (int)state.buffer.size() ? 0 : writeIndex + 1;
+      const float feedbackGain = feedback * SMOKE_MAX_LOOP_GAIN / std::max(1e-6f, SMOKE_LOOP_GAIN_HEADROOM * feedbackBandGain);
       state.feedbackSignal = grotto::softClip(output * feedbackGain);
 
       outputs[LANE_OUTPUT[lane]].setVoltage(clamp(output, -10.f, 10.f));
@@ -375,7 +414,7 @@ struct _SMOKEWidget : ModuleWidget {
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 145.6), module, _SMOKE::WIDTH_CV));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 211.7), module, _SMOKE::RESONANCE_CV));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 277.8), module, _SMOKE::TILT_CV));
-    addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 344), module, _SMOKE::TIME_CV));
+    addInput(createInputCentered<ThemedPJ301MPort>(Vec(122.6, 344), module, _SMOKE::TAP_TEMPO_INPUT));
 
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(21, 55.9), module, _SMOKE::FEEDBACK_A_CV));
     addInput(createInputCentered<ThemedPJ301MPort>(Vec(53.2, 55.9), module, _SMOKE::FEEDBACK_B_CV));

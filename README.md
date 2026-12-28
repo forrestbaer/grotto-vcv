@@ -22,9 +22,9 @@
 
 ## LLM assistance disclosure
 
-All module design, functionality, layout and art, other than the default VCV componentLibrary were created **without** use of llms.
+All module design, functionality, layout and art, other than the default VCV componentLibrary were created by me, **without** use of generative LLMs.
 
-Deepseek 4.1-Flash has assisted in the development of the software internals, at my discretion and review.
+Deepseek 4.1-Flash has assisted during the development of the plugin code, providing C++ and dsp formula suggestions and optimzations.
 
 ## license
 

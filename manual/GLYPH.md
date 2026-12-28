@@ -33,4 +33,3 @@ Source 3 = B2 if unpatched
 - Polyphonic, up to 16 channels. Channel count = max(source, Switch); one state per channel.
 - Manual Switch toggles all channels.
 - Reset: all sections to A.
-- A/B LEDs show channel 1. The button light indicates a switch event.

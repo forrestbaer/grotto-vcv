@@ -29,5 +29,4 @@ Data 1 is the newest bit and least significant; Data 8 is the oldest and most si
 ## Notes
 
 - Polyphonic, up to 16 channels. Channel count = max(DATA, CLOCK); one register per channel.
-- LEDs show channel 1.
 - Reset: `state = 0`; Data 1–8 = 0 V, Stepped = −5 V.

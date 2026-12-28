@@ -42,4 +42,3 @@ The resonant path is crossfaded over 20 ms and does not self-oscillate.
 
 - Polyphonic, up to 16 channels per section. Channel count = max(Signal, Bang).
 - The sections are independent. Pre-gain and Decay have no CV inputs.
-- Signal LED = post-gain input level; envelope LED = `e`; Resonant LED = resonance blend.

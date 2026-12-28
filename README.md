@@ -1,8 +1,8 @@
 ![grotto modules](manual/images/v2.1.4.jpg)
 
-# Grotto Rack2 Modules
+# Grotto Rack2 Modules v2.1.4
 
-| Module | Function | Channels |
+| Module | Function | Channel |
 | --- | --- | --- |
 | [BASIN](manual/BASIN.md) | Quad triangle VCO/LFO, wavefolder | 1 |
 | [CAIRN](manual/CAIRN.md) | 8-stage shift register | 16 |

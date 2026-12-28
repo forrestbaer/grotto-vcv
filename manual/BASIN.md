@@ -2,7 +2,7 @@
 
 ![BASIN panel](images/BASIN.png)
 
-Quad triangle VCO/LFO with wavefolder.
+Quad triangle VCO/LFO with six nonlinear center outputs.
 
 ```
 A  B
@@ -20,7 +20,7 @@ Each voice has its own Rate, Phase, Level, and Mod controls.
 | Phase | 0–360° | Offset = Phase + 36°·CV_phase. |
 | Level | 0–2× | `L = knob·0.2·CV_level`, clamp ±2; CV normalled +5 V. |
 | Mod | Phase, Off, Amp | Previous voice `m` (normalized ±1): Phase adds 0.25·m turns; Amp × `(0.5 + 0.5·m)`. |
-| Basin | 0–100% | Wavefold gain `1 + 4·b` (b = Basin, 0–1); oscillator coupling. |
+| Basin | 0–100% | `k = Basin` (0–1): independently morphs each center equation; also adds mean-field oscillator coupling. |
 
 ## Inputs
 
@@ -36,20 +36,24 @@ Each voice has its own Rate, Phase, Level, and Mod controls.
 
 | Jack | Function |
 | --- | --- |
-| A, B, C, D | Voice outputs, ±5·L V. |
-| A+B sum (top) | 0.5·(A+B) |
-| A+D sum (left) | 0.5·(A+D) |
-| B+C sum (right) | 0.5·(B+C) |
-| C+D sum (bottom) | 0.5·(C+D) |
-| A+C ringmod (diagonal) | A·C |
-| B+D ringmod (diagonal) | B·D |
+| A, B, C, D | Voice outputs, ±5·L V, hard-limited to ±8 V. |
 
-Center pair functions are level-normalized and folded by Basin.
+Let `k = Basin` (0–1). In the center equations below, A–D = voice output / 5 V. Arrows show a linear morph from `k = 0` to `k = 1`.
 
-In the center rows, A–D = voice output / 5 V. The pair result is level-normalized, folded, then multiplied by 5 V.
+| Position | Equation |
+| --- | --- |
+| Top | `max(A,B) + (2k−1)·min(C,D)` |
+| West | `\|A+D\| − \|B+C\| → (A+D)·(B+C)` |
+| East | `(A+B)² − (C+D)² → (A+B)·(C+D)` |
+| Bottom | `max(A,B) + min(C,D) → max(A,D) + min(B,C)` |
+| Right | `A·C − B·D → max(A,C)·min(B,D)` |
+| Left | `(A−B)·(C−D) → \|A·D\| − \|B·C\|` |
+
+At `k = 0.5` the top equation reduces to `max(A,B)`. The center equations are scaled internally to reach ±5 V at 1× Level and are hard-limited to ±8 V.
 
 ## Notes
 
 - Each voice is a triangle. Mod source is the previous voice: A ← D, B ← A, C ← B, D ← C.
-- Basin adds mean-field phase coupling; at 0 the oscillators run freely.
+- Basin independently morphs all six center equations and adds mean-field phase coupling; at 0 the oscillators run freely.
+- All outputs are hard-limited to ±8 V. At 1× Level, the voice and center outputs peak at ±5 V.
 - Monophonic.

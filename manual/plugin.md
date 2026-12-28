@@ -6,7 +6,7 @@ VCV Rack 2 modules by Forrest Baer.
 
 | Module | Function | Channels |
 | --- | --- | --- |
-| [BASIN](BASIN.md) | Quad triangle VCO/LFO, wavefolder | 1 |
+| [BASIN](BASIN.md) | Quad triangle VCO/LFO, nonlinear center mixer | 1 |
 | [CAIRN](CAIRN.md) | 8-stage shift register | 16 |
 | [CRICKET](CRICKET.md) | Dual low-pass gate | 16 |
 | [DRIPS](DRIPS.md) | Probabilistic clock divider | 1 |

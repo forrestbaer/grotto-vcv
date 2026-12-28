@@ -11,7 +11,7 @@
  *  - mod    - Phase / Off / Amp from the previous quadrant
  *             (clockwise A<-D, B<-A, C<-B, D<-C)
  *  - sync   - hard sync: rising edge resets all quadrant phases
- *  - basin  - wavefolder mostly
+ *  - basin  - voice coupling + morph macro for the six center outputs
  *
  */
 #include "grotto_dsp.hpp"
@@ -147,12 +147,12 @@ struct _BASIN : Module {
       configOutput(output, name);
       configLight(light, name);
     };
-    configCenter("A+B sum (top)", AB_SUM_OUT, AB_SUM_LIGHT);
-    configCenter("A+D sum (left)", AD_SUM_OUT, AD_SUM_LIGHT);
-    configCenter("A+C ringmod (diag, tl<->br)", AC_RING_OUT, AC_RING_LIGHT);
-    configCenter("B+D ringmod (diag, tr<->bl)", BD_RING_OUT, BD_RING_LIGHT);
-    configCenter("B+C sum (right)", BC_SUM_OUT, BC_SUM_LIGHT);
-    configCenter("C+D sum (bottom)", CD_SUM_OUT, CD_SUM_LIGHT);
+    configCenter("max(A,B)+(2k-1)min(C,D) (top)", AB_SUM_OUT, AB_SUM_LIGHT);
+    configCenter("|A+D|-|B+C| -> (A+D)(B+C) (west)", AD_SUM_OUT, AD_SUM_LIGHT);
+    configCenter("A*C-B*D -> max(A,C)min(B,D) (right)", AC_RING_OUT, AC_RING_LIGHT);
+    configCenter("(A-B)(C-D) -> |A*D|-|B*C| (left)", BD_RING_OUT, BD_RING_LIGHT);
+    configCenter("(A+B)^2-(C+D)^2 -> (A+B)(C+D) (east)", BC_SUM_OUT, BC_SUM_LIGHT);
+    configCenter("max(A,B)+min(C,D) -> max(A,D)+min(B,C) (bottom)", CD_SUM_OUT, CD_SUM_LIGHT);
   }
 
   void onReset(const ResetEvent &e) override {
@@ -165,11 +165,6 @@ struct _BASIN : Module {
     syncTrigger.reset();
   }
 
-  static float wavefold(float x, float gain) {
-    float t = (x * gain + 1.f) * 0.25f;
-    return 2.f * std::fabs(2.f * (t - std::floor(t + 0.5f))) - 1.f;
-  }
-
   // Triangle wave: zero at phase 0 and rising, peak at 0.25.
   static float triangleWave(float p) {
     float q = p + 0.25f;
@@ -180,6 +175,7 @@ struct _BASIN : Module {
   void process(const ProcessArgs &args) override {
     float lightValue[LIGHTS_LEN] = {};
     float maxFreq = std::min(dsp::FREQ_C4 * 16.f, args.sampleRate * 0.45f);
+    auto limitVoltage = [](float v) { return clamp(v, -8.f, 8.f); };
 
     int mod[BASIN_VOICES];
     for (int v = 0; v < BASIN_VOICES; v++)
@@ -190,7 +186,6 @@ struct _BASIN : Module {
     smoothBasin += (basinTarget - smoothBasin) * std::min(1.f, args.sampleTime * 30.f);
     smoothBasin = clamp(smoothBasin, 0.f, 1.f);
     float basin = smoothBasin;
-    float foldGain = 1.f + 4.f * basin;
     bool sync = syncTrigger.process(inputs[RESET_CV].getVoltage(), 0.1f, 1.f);
 
     float freq[BASIN_VOICES], step[BASIN_VOICES], phaseOffset[BASIN_VOICES], level[BASIN_VOICES], modSignal[BASIN_VOICES];
@@ -272,34 +267,69 @@ struct _BASIN : Module {
         w *= 0.5f + 0.5f * modSignal[v];
       wave[v] = w;
       lastWave[v] = w;
-      outputs[VOICE_OUT[v]].setVoltage(5.f * wave[v]);
+      outputs[VOICE_OUT[v]].setVoltage(limitVoltage(5.f * wave[v]));
       lightValue[VOICE_LIGHT[v]] = wave[v];
     }
 
-    // Six center mixes (additive edges, ring-modulated diagonals), folded
-    // by the Basin macro. Normalize the folder input by the pair's level so
-    // zero Basin stays clean at any attenuverter setting.
-    auto processCenter = [&](int a, int b, bool ringMod, int output, int light) {
-      float la = level[a];
-      float lb = level[b];
-      float y, scale;
-      if (!ringMod) {
-        y = 0.5f * (wave[a] + wave[b]);
-        scale = std::max(std::fabs(la), std::fabs(lb));
-      } else {
-        y = wave[a] * wave[b];
-        scale = std::fabs(la * lb);
-      }
-      y = scale > 0.f ? wavefold(y / scale, foldGain) * scale : 0.f;
-      outputs[output].setVoltage(5.f * y);
-      lightValue[light] = y;
+    // Basin is a separate morph macro for each of the six center equations.
+    // Each shape is normalized so a default level knob (1x) spans +/-5V;
+    // higher levels grow into the +/-8V ceiling. Panel map, with k = Basin:
+    //   top     max(A,B) + (2k-1)min(C,D)
+    //   west    |A+D|-|B+C|  ->  (A+D)(B+C)
+    //   east    (A+B)^2-(C+D)^2  ->  (A+B)(C+D)
+    //   bottom  max(A,B)+min(C,D)  ->  max(A,D)+min(B,C)
+    //   right   A*C-B*D  ->  max(A,C)min(B,D)
+    //   left    (A-B)(C-D)  ->  |A*D|-|B*C|
+    // Arrows are a linear Basin sweep from 0 to 1.
+    auto processCenter = [&](float y, int output, int light) {
+      float v = limitVoltage(5.f * y);
+      outputs[output].setVoltage(v);
+      lightValue[light] = v * 0.2f;
     };
-    processCenter(VOICE_A, VOICE_B, false, AB_SUM_OUT, AB_SUM_LIGHT);
-    processCenter(VOICE_A, VOICE_D, false, AD_SUM_OUT, AD_SUM_LIGHT);
-    processCenter(VOICE_A, VOICE_C, true, AC_RING_OUT, AC_RING_LIGHT);
-    processCenter(VOICE_B, VOICE_D, true, BD_RING_OUT, BD_RING_LIGHT);
-    processCenter(VOICE_B, VOICE_C, false, BC_SUM_OUT, BC_SUM_LIGHT);
-    processCenter(VOICE_C, VOICE_D, false, CD_SUM_OUT, CD_SUM_LIGHT);
+
+    float wa = wave[VOICE_A];
+    float wb = wave[VOICE_B];
+    float wc = wave[VOICE_C];
+    float wd = wave[VOICE_D];
+    float k = basin;
+    float s = 2.f * k - 1.f;
+
+    float westHalf = wa + wd;
+    float eastHalf = wb + wc;
+    float topHalf = wa + wb;
+    float bottomHalf = wc + wd;
+
+    // Top: peak plus a Basin-signed valley (peak-only at the midpoint).
+    processCenter((std::max(wa, wb) + s * std::min(wc, wd)) / (1.f + std::fabs(s)),
+                  AB_SUM_OUT, AB_SUM_LIGHT);
+
+    // West: rectified west/east tilt morphing into a side-sum ring modulator.
+    float rectTilt = 0.5f * (std::fabs(westHalf) - std::fabs(eastHalf));
+    float sideRing = 0.25f * westHalf * eastHalf;
+    processCenter((1.f - k) * rectTilt + k * sideRing, AD_SUM_OUT, AD_SUM_LIGHT);
+
+    // East: difference of top/bottom squares morphing into their ring mod.
+    float squares = 0.25f * (topHalf * topHalf - bottomHalf * bottomHalf);
+    float halfRing = 0.25f * topHalf * bottomHalf;
+    processCenter((1.f - k) * squares + k * halfRing, BC_SUM_OUT, BC_SUM_LIGHT);
+
+    // Bottom: max/min pairing rotates 45 degrees with Basin.
+    float verticalPair = std::max(wa, wb) + std::min(wc, wd);
+    float horizontalPair = std::max(wa, wd) + std::min(wb, wc);
+    processCenter(0.5f * ((1.f - k) * verticalPair + k * horizontalPair),
+                  CD_SUM_OUT, CD_SUM_LIGHT);
+
+    // Right: diagonal ring difference -> peak/valley cross product.
+    float diagRing = 0.5f * (wa * wc - wb * wd);
+    float diagCross = std::max(wa, wc) * std::min(wb, wd);
+    processCenter((1.f - k) * diagRing + k * diagCross,
+                  AC_RING_OUT, AC_RING_LIGHT);
+
+    // Left: difference product -> rectified cross-ring difference.
+    float diffProduct = 0.25f * (wa - wb) * (wc - wd);
+    float crossRect = std::fabs(wa * wd) - std::fabs(wb * wc);
+    processCenter((1.f - k) * diffProduct + k * crossRect,
+                  BD_RING_OUT, BD_RING_LIGHT);
 
     for (int i = 0; i < LIGHTS_LEN; i += 2)
       grotto::setSignedLight(this, i, lightValue[i], args.sampleTime);

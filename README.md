@@ -4,7 +4,7 @@
 
 | Module | Function | Channel |
 | --- | --- | --- |
-| [BASIN](manual/BASIN.md) | Quad triangle VCO/LFO, wavefolder | 1 |
+| [BASIN](manual/BASIN.md) | Quad triangle VCO/LFO, nonlinear center mixer | 1 |
 | [CAIRN](manual/CAIRN.md) | 8-stage shift register | 16 |
 | [CRICKET](manual/CRICKET.md) | Dual low-pass gate | 16 |
 | [DRIPS](manual/DRIPS.md) | Probabilistic clock divider | 1 |

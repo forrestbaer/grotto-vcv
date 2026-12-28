@@ -1,8 +1,6 @@
-![Module Lineup](manual/images/v2.1.4.jpg)
+![grotto modules](manual/images/v2.1.4.jpg)
 
-# Grotto
-
-My Rack2 Modules
+# Grotto Rack2 Modules
 
 | Module | Function | Channels |
 | --- | --- | --- |

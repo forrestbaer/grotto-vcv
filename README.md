@@ -1,6 +1,6 @@
 ![grotto modules](manual/images/v2.1.4.jpg)
 
-# Grotto Rack2 Modules v2.1.4
+# Grotto Rack2 Modules v2.1.5
 
 | Module | Function | Channel |
 | --- | --- | --- |

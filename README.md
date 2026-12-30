@@ -1,6 +1,9 @@
 ![grotto modules](manual/images/v2.1.4.jpg)
 
+
 # Grotto Rack2 Modules v2.1.5
+
+Available in the [VCV Rack Library](https://library.vcvrack.com/?brand=Grotto)
 
 | Module | Function | Channel |
 | --- | --- | --- |

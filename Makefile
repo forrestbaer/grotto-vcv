@@ -1,4 +1,4 @@
-RACK_DIR ?= ../..
+RACK_DIR ?= ../Rack
 
 FLAGS += 
 # -Idep/include
